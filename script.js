@@ -4593,7 +4593,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261130C');
+            const resp = await fetch('admin-panel.html?v=20261130D');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
@@ -5412,6 +5412,7 @@ window.renderBeheerdersTabellen = function() {
     }
 
     const reserveringenBody = document.getElementById('adminReservationsBody');
+    if (typeof window.renderZwarteLijstTab === 'function') window.renderZwarteLijstTab();
     if (reserveringenBody) {
         // Vul dropdown filters dynamisch bij indien nog niet gevuld
         const filterPeriodeSelect = document.getElementById('adminFilterPeriode');
@@ -5523,6 +5524,7 @@ window.renderBeheerdersTabellen = function() {
                             <div class="res-checklist-pills" style="display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; align-items: center;">
                                 <label style="font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; background: ${r.klaar ? '#8CC63F' : '#fff'}; color: ${r.klaar ? '#fff' : '#333'}; padding: 4px 9px; border: 1px solid #cbd5e1; border-radius: 20px;"><input type="checkbox" style="display: none;" onchange="window.updateChecklist(${r.id}, 'klaar', this.checked)" ${r.klaar ? 'checked' : ''}>📦 Klaarzetten</label>
                                 <label style="font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; background: ${r.opgehaald ? '#8CC63F' : '#fff'}; color: ${r.opgehaald ? '#fff' : '#333'}; padding: 4px 9px; border: 1px solid #cbd5e1; border-radius: 20px;"><input type="checkbox" style="display: none;" onchange="window.updateChecklist(${r.id}, 'opgehaald', this.checked)" ${r.opgehaald ? 'checked' : ''}>🤝 Opgehaald</label>
+                                <label style="font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; background: ${r.nietOpgehaald ? '#1e293b' : '#fff'}; color: ${r.nietOpgehaald ? '#fff' : '#333'}; padding: 4px 9px; border: 1px solid ${r.nietOpgehaald ? '#0f172a' : '#cbd5e1'}; border-radius: 20px;"><input type="checkbox" style="display: none;" onchange="window.updateChecklist(${r.id}, 'nietOpgehaald', this.checked)" ${r.nietOpgehaald ? 'checked' : ''}>🚫 Niet opgehaald</label>
                                 <label style="font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; background: ${r.ingeleverd ? '#8CC63F' : '#fff'}; color: ${r.ingeleverd ? '#fff' : '#333'}; padding: 4px 9px; border: 1px solid #cbd5e1; border-radius: 20px;"><input type="checkbox" style="display: none;" onchange="window.updateChecklist(${r.id}, 'ingeleverd', this.checked)" ${r.ingeleverd ? 'checked' : ''}>🔙 Ingeleverd</label>
                                 <label style="font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; background: ${r.compleet ? '#8CC63F' : '#fff'}; color: ${r.compleet ? '#fff' : '#333'}; padding: 4px 9px; border: 1px solid #cbd5e1; border-radius: 20px;"><input type="checkbox" style="display: none;" onchange="window.updateChecklist(${r.id}, 'compleet', this.checked)" ${r.compleet ? 'checked' : ''}>✅ Compleet</label>
                                 <label style="font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; background: ${r.schade ? '#ef4444' : '#fff'}; color: ${r.schade ? '#fff' : '#333'}; padding: 4px 9px; border: 1px solid #cbd5e1; border-radius: 20px;"><input type="checkbox" style="display: none;" onchange="window.updateChecklist(${r.id}, 'schade', this.checked)" ${r.schade ? 'checked' : ''}>⚠️ Schade</label>
@@ -6269,6 +6271,9 @@ window.switchAdminTab = function(tabId, btnElement) {
     if (tabId === 'tab-elearning' && typeof window.renderAdminMedewerkersVoortgang === 'function') {
         window.renderAdminMedewerkersVoortgang();
     }
+    if (tabId === 'tab-zwartelijst' && typeof window.renderZwarteLijstTab === 'function') {
+        window.renderZwarteLijstTab();
+    }
 };
 
 
@@ -6486,6 +6491,7 @@ window.downloadReserveringenPDF = function() {
         let checklistItems = [];
         if (r.klaar) checklistItems.push('📦 Klaargezet');
         if (r.opgehaald) checklistItems.push('🤝 Opgehaald');
+        if (r.nietOpgehaald) checklistItems.push('🚫 Niet opgehaald');
         if (r.ingeleverd) checklistItems.push('🔙 Ingeleverd');
         if (r.compleet) checklistItems.push('✅ Compleet');
         if (r.schade) checklistItems.push('⚠️ Schade');
@@ -7873,7 +7879,97 @@ window.slaBewerkteReserveringOp = async function(event) {
     window.sluitAlleModals();
     alert(`✅ Reservering voor '${kist}' (${leerkracht}) is succesvol bijgewerkt!`);
 };
-window.updateChecklist = async function(id, veld, waarde) { let r = reserveringen.find(x => x.id == id); if(r) r[veld] = waarde; slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.updateChecklistInCloud) window.updateChecklistInCloud(id, { [veld]: waarde }); }
+window.updateChecklist = async function(id, veld, waarde) {
+    const r = reserveringen.find(x => x.id == id);
+    const cloudPatch = { [veld]: waarde };
+    if (r) {
+        r[veld] = waarde;
+        if (veld === 'nietOpgehaald' && waarde === true) {
+            r.opgehaald = false;
+            cloudPatch.opgehaald = false;
+        } else if (veld === 'opgehaald' && waarde === true) {
+            r.nietOpgehaald = false;
+            cloudPatch.nietOpgehaald = false;
+        }
+    }
+    slaDataOp();
+    if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+    if (typeof window.renderZwarteLijstTab === 'function') window.renderZwarteLijstTab();
+    if (window.updateChecklistInCloud) window.updateChecklistInCloud(id, cloudPatch);
+};
+
+window.renderZwarteLijstTab = function() {
+    const collegaBody = document.getElementById('zwarteLijstCollegaBody');
+    const detailBody = document.getElementById('zwarteLijstDetailBody');
+    if (!collegaBody && !detailBody) return;
+
+    const nietOpgehaaldItems = (reserveringen || []).filter(r => r && r.nietOpgehaald === true);
+
+    if (collegaBody) {
+        if (nietOpgehaaldItems.length === 0) {
+            collegaBody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 25px; color: #64748b;">Nog geen collega's op de zwarte lijst.</td></tr>`;
+        } else {
+            const perCollega = new Map();
+            nietOpgehaaldItems.forEach(r => {
+                const email = (r.aanvragerEmail || '').trim().toLowerCase();
+                const naam = (r.leerkracht || 'Onbekend').trim();
+                const school = (r.school || 'Onbekend').trim();
+                const key = email || `${naam.toLowerCase()}###${school.toLowerCase()}`;
+                if (!perCollega.has(key)) {
+                    perCollega.set(key, { naam, email, school, items: [] });
+                }
+                const entry = perCollega.get(key);
+                if (school && school !== 'Onbekend' && !entry.school.includes(school)) {
+                    entry.school = entry.school === 'Onbekend' ? school : `${entry.school}, ${school}`;
+                }
+                entry.items.push(r);
+            });
+
+            const gesorteerd = Array.from(perCollega.values()).sort((a, b) => b.items.length - a.items.length);
+            collegaBody.innerHTML = gesorteerd.map(entry => {
+                const count = entry.items.length;
+                const badgeKleur = count >= 2 ? '#dc2626' : '#f59e0b';
+                const samenvatting = entry.items.map(it => {
+                    const per = periodes.find(p => p.id == it.periodeId);
+                    return `${escapeHtml(it.kist || '-')} (${escapeHtml(per ? per.naam : (it.periode || 'Onbekend'))})`;
+                }).join('<br>');
+                return `<tr>
+                    <td style="padding: 12px 14px;">
+                        <strong style="color: #0f172a;">${escapeHtml(entry.naam)}</strong><br>
+                        <span style="font-size: 12px; color: #64748b;">${escapeHtml(entry.email || '')}</span>
+                    </td>
+                    <td style="padding: 12px 14px; color: #334155;">${escapeHtml(entry.school)}</td>
+                    <td style="padding: 12px 14px; text-align: center;">
+                        <span style="background: ${badgeKleur}; color: #fff; font-weight: 800; font-size: 13px; padding: 4px 12px; border-radius: 999px; display: inline-block;">${count}x</span>
+                    </td>
+                    <td style="padding: 12px 14px; font-size: 12.5px; color: #475569;">${samenvatting}</td>
+                </tr>`;
+            }).join('');
+        }
+    }
+
+    if (detailBody) {
+        if (nietOpgehaaldItems.length === 0) {
+            detailBody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 25px; color: #64748b;">Geen niet-opgehaalde reserveringen gevonden.</td></tr>`;
+        } else {
+            detailBody.innerHTML = [...nietOpgehaaldItems].sort((a, b) => (b.id || 0) - (a.id || 0)).map(r => {
+                const per = periodes.find(p => p.id == r.periodeId);
+                return `<tr>
+                    <td style="padding: 12px 14px; font-weight: 700; color: #0f172a;">${escapeHtml(r.kist || '-')}</td>
+                    <td style="padding: 12px 14px;">
+                        <div style="font-weight: 600; color: #1e293b;">${escapeHtml(r.leerkracht || 'Onbekend')}</div>
+                        <div style="font-size: 12px; color: #64748b;">${escapeHtml(r.aanvragerEmail || '')}</div>
+                    </td>
+                    <td style="padding: 12px 14px; color: #334155;">${escapeHtml(r.school || '-')}</td>
+                    <td style="padding: 12px 14px; font-size: 12.5px; color: #475569;">${escapeHtml(per ? per.naam : (r.periode || '-'))}</td>
+                    <td style="padding: 12px 14px; text-align: right;">
+                        <button type="button" class="btn-table-edit" onclick="window.updateChecklist(${Number(r.id)}, 'nietOpgehaald', false)">↩️ Ongedaan maken</button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+    }
+};
 
 window.stuurFeedbackFormulier = function(resId) {
     const r = reserveringen.find(res => res.id == resId);
