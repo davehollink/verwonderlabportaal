@@ -4593,7 +4593,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261130A');
+            const resp = await fetch('admin-panel.html?v=20261130C');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
@@ -6303,6 +6303,145 @@ window.filterAdminReserveringen = function() {
     if (typeof window.renderBeheerdersTabellen === 'function') {
         window.renderBeheerdersTabellen();
     }
+};
+
+window.normaliseerMateriaalVergelijk = function(naam) {
+    return String(naam || '')
+        .toLowerCase()
+        .replace(/\bnr\.?\s*/g, ' ')
+        .replace(/[:\-–—()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+};
+
+window.vindPassendMateriaalVoorReservering = function(r) {
+    if (!r || !Array.isArray(leskisten) || leskisten.length === 0) return null;
+    if (r.kistId != null) {
+        const byId = leskisten.find(k => k && String(k.id) === String(r.kistId));
+        if (byId) return byId;
+    }
+    const raw = (r.kist || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const exact = leskisten.find(k => k && (k.naam || '').toLowerCase().replace(/\s+/g, ' ').trim() === raw);
+    if (exact) return exact;
+
+    const normRes = window.normaliseerMateriaalVergelijk(r.kist);
+    if (!normRes) return null;
+    const normExact = leskisten.find(k => k && window.normaliseerMateriaalVergelijk(k.naam) === normRes);
+    if (normExact) return normExact;
+
+    // Kijk of alleen accenten/nummers overeenkomen (bijv. '3d printer nr 1' -> '3d printer 1')
+    const numMatchRes = normRes.match(/\b(\d+)\b/);
+    const numRes = numMatchRes ? numMatchRes[1] : null;
+    const woordenRes = normRes.replace(/\b\d+\b/g, '').trim().split(' ').filter(w => w.length > 1);
+    const kandidaten = leskisten.filter(k => {
+        if (!k || !k.naam) return false;
+        const normKist = window.normaliseerMateriaalVergelijk(k.naam);
+        const numMatchK = normKist.match(/\b(\d+)\b/);
+        const numK = numMatchK ? numMatchK[1] : null;
+        if (numRes && numK && numRes !== numK) return false;
+        return woordenRes.length > 0 && woordenRes.every(w => normKist.includes(w));
+    });
+    return kandidaten.length === 1 ? kandidaten[0] : null;
+};
+
+window.openMateriaalKoppelModal = function() {
+    const afwijkingen = (reserveringen || []).filter(r => {
+        if (!r) return false;
+        const kistObj = window.vindPassendMateriaalVoorReservering(r);
+        const actueleNaam = kistObj ? kistObj.naam : null;
+        const exactInLijst = leskisten.some(k => k && k.naam === r.kist && String(k.id) === String(r.kistId));
+        return !exactInLijst || (actueleNaam && actueleNaam !== r.kist);
+    });
+
+    if (afwijkingen.length === 0) {
+        alert("✅ Alle reserveringen staan al gekoppeld aan de exacte, actuele materiaalnamen!");
+        return;
+    }
+
+    let modal = document.getElementById('materiaalKoppelModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'materiaalKoppelModal';
+        modal.className = 'modal modal-large';
+        document.body.appendChild(modal);
+    }
+
+    const optiesHtml = (selectedId) => [
+        `<option value="">-- Kies actueel materiaal --</option>`,
+        ...leskisten.map(k => `<option value="${escapeHtml(String(k.id))}" ${String(k.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(k.naam)}</option>`)
+    ].join('');
+
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width: 820px; max-height: 88vh; overflow-y: auto;">
+            <span class="close-btn" onclick="document.getElementById('materiaalKoppelModal').style.display='none'">&times;</span>
+            <h2 style="margin-top: 0;">🔗 Reserveringen koppelen aan actuele materialen</h2>
+            <p style="font-size: 13.5px; color: #64748b; margin-bottom: 16px;">
+                Onderstaande ${afwijkingen.length} reservering(en) hebben nog een oude materiaalnaam of missen een koppeling. De slimme herkenning heeft de juiste match al vooringevuld.
+            </p>
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 18px;">
+                <table class="data-table" style="width: 100%;">
+                    <thead>
+                        <tr>
+                            <th>Reservering</th>
+                            <th>Huidige naam in reservering</th>
+                            <th>Nieuw actueel materiaal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${afwijkingen.map(r => {
+                            const match = window.vindPassendMateriaalVoorReservering(r);
+                            const per = periodes.find(p => p.id == r.periodeId);
+                            return `
+                            <tr data-res-id="${escapeHtml(String(r.id))}">
+                                <td style="font-size: 12.5px;">
+                                    <strong>${escapeHtml(r.leerkracht || 'Onbekend')}</strong><br>
+                                    <span style="color: #64748b;">${escapeHtml(per ? per.naam : (r.periode || ''))}</span>
+                                </td>
+                                <td style="font-size: 13px; color: #b45309; font-weight: 600;">${escapeHtml(r.kist || '-')}</td>
+                                <td>
+                                    <select class="koppel-materiaal-select" data-res-id="${escapeHtml(String(r.id))}" style="width: 100%; padding: 8px 10px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 13px;">
+                                        ${optiesHtml(match ? match.id : '')}
+                                    </select>
+                                </td>
+                            </tr>`;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" class="pill-btn secondary" onclick="document.getElementById('materiaalKoppelModal').style.display='none'">Annuleren</button>
+                <button type="button" id="btnSlaMateriaalKoppelingOp" class="btn-green-action" onclick="window.pasMateriaalKoppelingenToe()">✅ Alles opslaan &amp; gelijk trekken</button>
+            </div>
+        </div>
+    `;
+    modal.style.display = 'flex';
+};
+
+window.pasMateriaalKoppelingenToe = async function() {
+    const btn = document.getElementById('btnSlaMateriaalKoppelingOp');
+    if (btn) { btn.disabled = true; btn.innerText = 'Opslaan... ⏳'; }
+    let bijgewerkt = 0;
+    const selects = document.querySelectorAll('#materiaalKoppelModal .koppel-materiaal-select');
+    for (const sel of selects) {
+        const resId = sel.getAttribute('data-res-id');
+        const kistId = sel.value;
+        if (!resId || !kistId) continue;
+        const kistObj = leskisten.find(k => String(k.id) === String(kistId));
+        const resObj = reserveringen.find(r => String(r.id) === String(resId));
+        if (!kistObj || !resObj) continue;
+        resObj.kist = kistObj.naam;
+        resObj.kistId = kistObj.id;
+        if (window.updateChecklistInCloud) {
+            await window.updateChecklistInCloud(resObj.id, { kist: kistObj.naam, kistId: kistObj.id }).catch(e => console.warn("Koppeling opslaan:", e));
+        }
+        bijgewerkt++;
+    }
+    slaDataOp();
+    if (typeof window.renderBeheerdersTabellen === 'function') window.renderBeheerdersTabellen();
+    if (typeof window.renderReserveringsGrid === 'function') window.renderReserveringsGrid();
+    const modal = document.getElementById('materiaalKoppelModal');
+    if (modal) modal.style.display = 'none';
+    alert(`✅ ${bijgewerkt} reservering(en) zijn nu gekoppeld aan de actuele materiaalnamen!`);
 };
 
 window.resetAdminReserveringFilters = function() {
