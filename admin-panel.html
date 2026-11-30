@@ -274,7 +274,7 @@
                     </div>
                     
                     <div class="admin-input-row" style="display: flex; gap: 12px; margin-bottom: 20px; align-items: center; background: #f8fafc; padding: 15px; border-radius: 12px; border: 1.5px solid #e2e8f0; flex-wrap: wrap;">
-                        <input type="text" id="searchMateriaal" placeholder="🔍 Zoek op naam of tag..." onkeyup="filterMaterialen()" style="padding: 10px 14px; border-radius: 10px; border: 1.5px solid #cbd5e1; flex: 1 1 180px; min-width: 0; max-width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13.5px;">
+                        <input type="text" id="searchMateriaal" placeholder="🔍 Zoek op naam of tag..." oninput="filterMaterialen()" style="padding: 10px 14px; border-radius: 10px; border: 1.5px solid #cbd5e1; flex: 1 1 180px; min-width: 0; max-width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13.5px;">
                         
                         <select id="filterDoelgroep" onchange="filterMaterialen()" style="padding: 10px 14px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: white; font-family: inherit; font-size: 13px; color: #334155; min-width: 0; max-width: 100%; box-sizing: border-box;">
                             <option value="Alle">Alle doelgroepen</option>
@@ -1456,53 +1456,5 @@
         </form>
     </div>
 </div>
-
-
-<script>
-    // Functionaliteit voor het openen van het beheerdersdashboard (zonder wachtwoord, geverifieerd via Microsoft SSO)
-    function checkAdminPassword() {
-        document.getElementById("leerkrachtView").style.display = "none";
-        document.getElementById("beheerdersView").style.display = "block";
-        document.getElementById("adminLoginBtn").style.display = "none";
-        document.getElementById("adminLogoutBtn").style.display = "inline-block";
-        document.getElementById("pageTitle").innerText = "Beheerders Dashboard";
-    }
-
-    // Functionaliteit om uit te loggen als beheerder
-    function logoutAdmin() {
-        document.getElementById("leerkrachtView").style.display = ""; 
-        document.getElementById("beheerdersView").style.display = "none";
-        document.getElementById("adminLoginBtn").style.display = "inline-block";
-        document.getElementById("adminLogoutBtn").style.display = "none";
-        
-        let huidigeNaam = localStorage.getItem('ww_huidige_leerkracht') || "Gastdocent";
-        document.getElementById("pageTitle").innerText = "Welkom, " + huidigeNaam + "!";
-    }
-
-    function filterMaterialen() {
-        const searchInput = document.getElementById('searchMateriaal').value.toLowerCase();
-        const doelgroepFilter = document.getElementById('filterDoelgroep').value;
-        const statusFilter = document.getElementById('filterStatus').value;
-        
-        const rows = document.querySelectorAll('#adminLeskistenBody tr');
-        
-        rows.forEach(row => {
-            const naamTekst = row.cells[1].innerText.toLowerCase();
-            const doelgroepEnStatusTekst = row.cells[2].innerText; 
-            
-            let matchSearch = naamTekst.includes(searchInput);
-            let matchDoelgroep = doelgroepFilter === 'Alle' || doelgroepEnStatusTekst.includes(doelgroepFilter);
-            let matchStatus = statusFilter === 'Alle' || 
-                              (statusFilter === 'Actief' && doelgroepEnStatusTekst.includes('Actief')) || 
-                              (statusFilter === 'Reparatie' && doelgroepEnStatusTekst.includes('In reparatie'));
-                              
-            if (matchSearch && matchDoelgroep && matchStatus) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
-        });
-    }
-</script>
 
 

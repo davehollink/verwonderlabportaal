@@ -4589,7 +4589,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261118G');
+            const resp = await fetch('admin-panel.html?v=20261130A');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
@@ -6249,8 +6249,32 @@ window.switchAdminTab = function(tabId, btnElement) {
 
 
 // ==========================================
-// RESERVERINGEN FILTERING & PDF EXPORT
+// MATERIALEN & RESERVERINGEN FILTERING
 // ==========================================
+window.filterMaterialen = function() {
+    const searchEl = document.getElementById('searchMateriaal');
+    const doelgroepEl = document.getElementById('filterDoelgroep');
+    const statusEl = document.getElementById('filterStatus');
+    const searchInput = (searchEl ? searchEl.value : '').toLowerCase().trim();
+    const doelgroepFilter = doelgroepEl ? doelgroepEl.value : 'Alle';
+    const statusFilter = statusEl ? statusEl.value : 'Alle';
+
+    const rows = document.querySelectorAll('#adminLeskistenBody tr');
+    rows.forEach(row => {
+        if (!row.cells || row.cells.length < 3) return;
+        const naamTekst = (row.cells[1].innerText || '').toLowerCase();
+        const doelgroepEnStatusTekst = row.cells[2].innerText || '';
+
+        const matchSearch = !searchInput || naamTekst.includes(searchInput);
+        const matchDoelgroep = doelgroepFilter === 'Alle' || doelgroepEnStatusTekst.includes(doelgroepFilter);
+        const matchStatus = statusFilter === 'Alle' ||
+            (statusFilter === 'Actief' && doelgroepEnStatusTekst.includes('Actief')) ||
+            (statusFilter === 'Reparatie' && doelgroepEnStatusTekst.includes('In reparatie'));
+
+        row.style.display = (matchSearch && matchDoelgroep && matchStatus) ? '' : 'none';
+    });
+};
+
 window.filterAdminReserveringen = function() {
     if (typeof window.renderBeheerdersTabellen === 'function') {
         window.renderBeheerdersTabellen();
