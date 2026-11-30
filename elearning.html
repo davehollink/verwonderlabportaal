@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verwonderlab - E-Learning & Professionalisering</title>
+    <link rel="icon" type="image/jpeg" href="Verwonderlab.jpg">
+    <link rel="stylesheet" href="style.css?v=20261118A">
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+
+<div id="mededelingenBalk" style="display:none; background:#ef4444; color:white; text-align:center; padding:10px; font-weight:bold; font-size:14px; position: relative; z-index: 1000;"></div>
+
+<div class="dashboard-container">
+    <aside class="sidebar">
+        <div class="logo" onclick="window.location.href='/'" style="cursor: pointer;" title="Terug naar Dashboard">
+            <img src="Verwonderlab.jpg" alt="Verwonderlab Logo" class="logo-img">
+        </div>
+        <nav class="menu">
+            <p class="menu-label">Menu</p>
+            <a href="/" class="menu-item">Dashboard</a>
+            <a href="/reserveren" class="menu-item" id="menuMateriaalTekst">Leskisten & reserveren</a>
+            <a href="/elearning" class="menu-item active">E-Learning</a>
+            <a href="/leerlijnen" class="menu-item">Leerlijn digitale geletterdheid</a>
+            <a href="/handreiking" class="menu-item">Handreiking digitale geletterdheid</a>
+            <a href="/lesideeen" class="menu-item">Lesideeën & inspiratie</a>
+        </nav>
+        <div class="bottom-menu">
+            <p class="menu-label">Account</p>
+            <a href="/profiel" class="menu-item">Mijn Profiel</a>
+            <a href="#" class="menu-item logout">Uitloggen</a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="top-bar">
+            <div>
+                <div class="pill-badge-live">
+                    <span class="live-dot pulse"></span>
+                    <span>Wonderwijs E-Learning Academy • 2026</span>
+                </div>
+                <h1 style="margin-bottom: 4px;">E-Learning & Professionalisering</h1>
+                <p class="top-bar-subtitle">Eigen cursussen, videotrainingen, stappenplannen en certificaten</p>
+            </div>
+            <div class="top-actions" style="display: flex; gap: 10px; align-items: center;">
+                <button id="adminLoginBtn" class="pill-btn admin" onclick="checkAdminPassword()" style="display: none;"><span>⚙️</span> Admin</button>
+            </div>
+        </header>
+
+        <!-- WEERGAVE 1: CURSUS OVERZICHT (CATALOGUS) -->
+        <div id="elearningOverviewView" style="padding: 24px 0;">
+            <!-- Hero banner -->
+            <div class="elearning-hero">
+                <div class="elearning-hero-text">
+                    <h2>Ontwikkel je digitale vaardigheden ✨</h2>
+                    <p>Praktijkgerichte e-learning modules, volledig zelf ontwikkeld voor het basisonderwijs. Leer in je eigen tempo stap voor stap werken met Canva, ontdek hoe je leskisten maximaal benut, of verken de didactische inzet van AI.</p>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <span style="background: rgba(140, 198, 63, 0.15); color: #3f6212; border: 1px solid rgba(140, 198, 63, 0.3); font-size: 12.5px; font-weight: 700; padding: 7px 14px; border-radius: 9999px;">
+                        ✓ Wonderwijs gecertificeerd
+                    </span>
+                    <span style="background: #f1f5f9; color: #475569; font-size: 12.5px; font-weight: 700; padding: 7px 14px; border-radius: 9999px;">
+                        🎓 Direct interactief in het portaal
+                    </span>
+                </div>
+            </div>
+
+            <!-- Filters & Search -->
+            <div id="elearningControls" style="display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 26px; align-items: center; justify-content: space-between; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); padding: 14px 18px; border-radius: 14px; border: 1.5px solid #e2e8f0; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);">
+                <div id="elearningFilters" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button onclick="window.filterElearning('Alle')" class="filter-btn active" style="background: #8CC63F; color: white; border: none; padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s;">Alle cursussen</button>
+                    <button onclick="window.filterElearning('Microsoft 365')" class="filter-btn" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;">Microsoft 365</button>
+                    <button onclick="window.filterElearning('Creatieve Tools')" class="filter-btn" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;">Creatieve Tools (Canva)</button>
+                    <button onclick="window.filterElearning('Digitale Geletterdheid')" class="filter-btn" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;">Digitale Geletterdheid</button>
+                    <button onclick="window.filterElearning('Programmeren & Robotica')" class="filter-btn" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;">Robotica & Code</button>
+                    <button onclick="window.filterElearning('AI in de Klas')" class="filter-btn" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;">AI in de Klas</button>
+                </div>
+                <div>
+                    <input type="text" id="elearningZoekInput" placeholder="🔍 Zoek cursus of onderwerp..." oninput="window.zoekElearning(this.value)" style="padding: 9px 16px; border-radius: 20px; border: 1.5px solid #cbd5e1; font-family: inherit; font-size: 13px; min-width: 240px; outline: none; background: #ffffff;">
+                </div>
+            </div>
+
+            <!-- Course Grid -->
+            <div id="elearningGrid" class="elearning-grid">
+                <!-- Wordt dynamisch gerenderd door script.js -->
+            </div>
+        </div>
+
+        <!-- WEERGAVE 2: INTERACTIEVE CANVA DESIGN SCHOOL CURSUS HUB -->
+        <div id="elearningCourseHubView" style="display: none; padding: 24px 0;">
+            <div class="canva-course-topbar">
+                <button type="button" class="btn-back-overview" onclick="window.sluitCourseHub()">
+                    <span>←</span> Terug naar alle cursussen
+                </button>
+                <div id="courseHubHeaderBadges" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;"></div>
+            </div>
+
+            <div style="margin-bottom: 26px;">
+                <h1 id="courseHubTitle" style="font-size: 28px; font-weight: 800; color: #0f172a; margin: 0 0 8px 0; letter-spacing: -0.4px;">Cursustitel</h1>
+                <p id="courseHubDesc" style="font-size: 15px; color: #64748b; line-height: 1.6; margin: 0; max-width: 820px;">Cursus omschrijving...</p>
+            </div>
+
+            <div class="canva-course-container">
+                <!-- Linker kolom: Lessen Accordion Lijst -->
+                <div class="canva-lesson-list" id="courseHubLessonsList">
+                    <!-- Dynamisch opgebouwd via script.js -->
+                </div>
+
+                <!-- Rechter kolom: Certificaat, Statistieken & Key Skills -->
+                <div class="canva-sidebar" id="courseHubSidebar">
+                    <!-- Dynamisch opgebouwd via script.js -->
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- CANVA DESIGN SCHOOL IMMERSIVE LESSON READER (Volledig scherm zoals screenshots) -->
+<div id="elearningPlayerModal" class="canva-reader-overlay" style="display: none;">
+    <!-- Topbar: Logo, close knop, gradient banner met les afronden knop -->
+    <header class="canva-reader-header">
+        <div class="canva-reader-brand" id="canvaReaderBrand">
+            <div class="canva-reader-logo" style="display: flex; align-items: center; gap: 8px;">
+                <img src="Verwonderlab.jpg" alt="Verwonderlab Logo" style="height: 38px; max-width: 150px; border-radius: 8px; object-fit: contain;">
+            </div>
+            <button type="button" class="canva-reader-close-btn" onclick="window.sluitActivityPlayer()" title="Sluiten (terug naar overzicht)" aria-label="Sluiten">✕</button>
+        </div>
+        <div class="canva-reader-topbar-banner">
+            <div class="canva-reader-banner-left">
+                <button type="button" class="canva-reader-toggle-menu" onclick="window.toggleCanvaReaderSidebar()" title="Zijbalk inklappen of uitklappen">☰</button>
+                <button type="button" class="canva-reader-close-btn canva-reader-banner-close-btn" onclick="window.sluitActivityPlayer()" title="Terug naar overzicht" aria-label="Sluiten" style="display: none; width: 32px; height: 32px; background: rgba(255,255,255,0.22); color: white; border: none; font-size: 15px;">✕</button>
+                <span id="playerTopBannerTitle" class="canva-reader-banner-title">Canva voor Onderwijs</span>
+            </div>
+            <div style="display: flex; gap: 12px; align-items: center;">
+                <button type="button" id="btnFinishLesson" class="btn-finish-lesson" onclick="window.toggleCompleteCurrentActivity()">
+                    <span id="btnFinishLessonText">Les afronden</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 3-Koloms lezer container -->
+    <div class="canva-reader-container">
+        <!-- LINKER KOLOM: Les indicator, navigatie door activiteiten & "Later verdergaan" -->
+        <aside class="canva-reader-sidebar-left" id="canvaReaderSidebarLeft">
+            <div>
+                <span id="playerSidebarLessonNum" class="canva-sidebar-lesson-label">Les 2 van 7</span>
+                <h3 id="playerSidebarLessonTitle" class="canva-sidebar-lesson-title">Navigeren op je Canva Education – Homepagina</h3>
+                
+                <div class="canva-reader-act-list" id="playerSidebarActList">
+                    <!-- Dynamisch gevuld via script.js -->
+                </div>
+            </div>
+
+            <div>
+                <button type="button" class="btn-continue-later" onclick="window.sluitActivityPlayer()">
+                    <span>←</span> Later verdergaan
+                </button>
+            </div>
+        </aside>
+
+        <!-- MIDDELSTE KOLOM: Artikel / Gids lezer met "Wat ga je leren", tekst, secties & AFBEELDINGEN -->
+        <main class="canva-reader-main" id="canvaReaderMainArea">
+            <article class="canva-reader-article">
+                <span id="playerGuidePill" class="canva-guide-pill">Gids</span>
+                <h1 id="playerMainTitle" class="canva-guide-title">Navigeren op je Canva Education – Homepagina</h1>
+                
+                <div class="canva-guide-meta">
+                    <span id="playerMetaDuration">⏱️ 4 min</span>
+                    <span id="playerMetaLevel">📊 Beginner</span>
+                </div>
+
+                <p id="playerSubtitle" class="canva-guide-intro"></p>
+
+                <!-- "Wat ga je leren" card met animatie/toggle -->
+                <div id="playerLearnCard" class="canva-learn-card">
+                    <div class="canva-learn-header">
+                        <h3 class="canva-learn-title">Wat ga je leren</h3>
+                        <span class="canva-learn-icon">🎓✨</span>
+                    </div>
+                    <ul id="playerLearnList" class="canva-learn-list">
+                        <!-- Dynamisch gevuld -->
+                    </ul>
+                    <button type="button" id="playerLearnToggleBtn" class="canva-learn-toggle" onclick="window.toggleLearnCard()">
+                        Minder tonen ⌃
+                    </button>
+                </div>
+
+                <!-- Dynamische lesinhoud (video, stappen met afbeeldingen, tips) -->
+                <div id="playerActivityBody" class="canva-guide-body">
+                    <!-- Volledig gestructureerd gerenderd door script.js -->
+                </div>
+
+                <!-- Footer acties onder de les -->
+                <div style="margin-top: 48px; padding-top: 24px; border-top: 1.5px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+                    <button type="button" class="btn-continue-later" onclick="window.sluitActivityPlayer()" style="width: auto;">
+                        <span>←</span> Later verdergaan
+                    </button>
+                    <div style="display: flex; gap: 10px;">
+                        <button type="button" id="btnPlayerPrev" class="pill-btn secondary" onclick="window.playerNavigeer(-1)">
+                            ← Vorig onderdeel
+                        </button>
+                        <button type="button" id="btnPlayerNext" class="pill-btn primary" onclick="window.playerNavigeer(1)" style="background: #7c3aed; color: white;">
+                            Volgend onderdeel →
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </main>
+    </div>
+</div>
+
+<!-- POP-UP: LES AFGEROND CELEBRATION MODAL (CONFORM SCREENSHOT REGENBOOG MODAL) -->
+<div id="lesAfgerondModal" class="celebration-modal-overlay" style="display: none;" onclick="window.sluitLesAfgerondModal(event)">
+    <div class="celebration-modal-dialog" onclick="event.stopPropagation()">
+        <!-- Feestelijke banner met regenboog & confetti -->
+        <div class="celebration-banner">
+            <svg class="celebration-svg" viewBox="0 0 460 175" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="celBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#f43f5e" />
+                        <stop offset="35%" stop-color="#ec4899" />
+                        <stop offset="75%" stop-color="#a855f7" />
+                        <stop offset="100%" stop-color="#8b5cf6" />
+                    </linearGradient>
+                    <linearGradient id="rb1" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f43f5e"/><stop offset="1" stop-color="#fb7185"/></linearGradient>
+                    <linearGradient id="rb2" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fb923c"/><stop offset="1" stop-color="#f97316"/></linearGradient>
+                    <linearGradient id="rb3" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#facc15"/><stop offset="1" stop-color="#eab308"/></linearGradient>
+                    <linearGradient id="rb4" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#34d399"/><stop offset="1" stop-color="#10b981"/></linearGradient>
+                    <linearGradient id="rb5" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#0284c7"/></linearGradient>
+                    <linearGradient id="rb6" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#a855f7"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+                    <filter id="starGlow" x="-30%" y="-30%" width="160%" height="160%">
+                        <feGaussianBlur stdDeviation="3.5" result="blur" />
+                        <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                    </filter>
+                </defs>
+                
+                <rect width="460" height="175" fill="url(#celBgGrad)" />
+
+                <!-- Confetti particles -->
+                <rect x="42" y="36" width="13" height="13" rx="2" fill="#38bdf8" transform="rotate(25 42 36)" opacity="0.95" />
+                <rect x="88" y="78" width="11" height="11" rx="2" fill="#06b6d4" transform="rotate(-20 88 78)" opacity="0.9" />
+                <rect x="65" y="130" width="8" height="8" rx="1.5" fill="#facc15" transform="rotate(35 65 130)" opacity="0.9" />
+                <rect x="175" y="24" width="11" height="11" rx="2" fill="#fb7185" transform="rotate(18 175 24)" opacity="0.85" />
+                <rect x="290" y="30" width="13" height="13" rx="2" fill="#fde047" transform="rotate(-28 290 30)" opacity="0.95" />
+                <rect x="375" y="52" width="14" height="14" rx="2" fill="#38bdf8" transform="rotate(-18 375 52)" opacity="0.95" />
+                <rect x="400" y="118" width="11" height="11" rx="2" fill="#e879f9" transform="rotate(32 400 118)" opacity="0.9" />
+                <rect x="340" y="125" width="9" height="9" rx="1.5" fill="#f43f5e" transform="rotate(-15 340 125)" opacity="0.85" />
+
+                <!-- Regenboog bogen (gecentreerd op x=230, y=145) -->
+                <path d="M 152 145 A 78 78 0 0 1 308 145" stroke="url(#rb1)" stroke-width="9.5" fill="none" stroke-linecap="round" />
+                <path d="M 160.5 145 A 69.5 69.5 0 0 1 299.5 145" stroke="url(#rb2)" stroke-width="9.5" fill="none" stroke-linecap="round" />
+                <path d="M 169 145 A 61 61 0 0 1 291 145" stroke="url(#rb3)" stroke-width="9.5" fill="none" stroke-linecap="round" />
+                <path d="M 177.5 145 A 52.5 52.5 0 0 1 282.5 145" stroke="url(#rb4)" stroke-width="9.5" fill="none" stroke-linecap="round" />
+                <path d="M 186 145 A 44 44 0 0 1 274 145" stroke="url(#rb5)" stroke-width="9.5" fill="none" stroke-linecap="round" />
+                <path d="M 194.5 145 A 35.5 35.5 0 0 1 265.5 145" stroke="url(#rb6)" stroke-width="9.5" fill="none" stroke-linecap="round" />
+
+                <!-- Wolkje links onder regenboog -->
+                <circle cx="158" cy="144" r="15" fill="#38bdf8" />
+                <circle cx="146" cy="147" r="12" fill="#06b6d4" />
+                <circle cx="170" cy="147" r="12" fill="#38bdf8" />
+
+                <!-- Gouden glinster / sterretje bovenop de regenboog -->
+                <path d="M 230 70 Q 230 83 238 85 Q 230 87 230 100 Q 230 87 222 85 Q 230 83 230 70 Z" fill="#fde047" filter="url(#starGlow)" />
+                <circle cx="214" cy="74" r="3" fill="#ffffff" />
+                <circle cx="248" cy="78" r="2.5" fill="#ffffff" />
+            </svg>
+        </div>
+
+        <!-- Tekst & Knoppen -->
+        <div class="celebration-body">
+            <h2 class="celebration-title">Les afgerond!</h2>
+            <p class="celebration-text">Perfect! Je kunt deze les gerust nog eens bekijken wanneer je wilt.</p>
+
+            <div class="celebration-actions">
+                <button type="button" class="btn-celebration-next" onclick="window.beginVolgendeLes()">
+                    Begin met de volgende les
+                </button>
+                <button type="button" class="btn-celebration-course" onclick="window.terugNaarCursus()">
+                    Terug naar de cursus
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- LIGHTBOX MODAL VOOR AFBEELDINGEN IN LESSEN -->
+<div id="imageLightboxModal" class="lightbox-overlay" onclick="window.closeImageLightbox(event)" style="display: none;">
+    <div class="lightbox-dialog" onclick="event.stopPropagation()">
+        <button type="button" class="lightbox-close" onclick="window.closeImageLightbox()" aria-label="Sluiten">&times;</button>
+        <img id="lightboxImage" src="" alt="Afbeelding weergave" class="lightbox-img">
+        <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+</div>
+
+<!-- MODAL: CERTIFICAAT WEERGAVE -->
+<div id="elearningCertificaatModal" class="modal modal-large" style="display: none;">
+    <div class="modal-content" style="max-width: 680px; text-align: center; padding: 36px 30px;">
+        <span class="close-btn" onclick="sluitAlleModals()">&times;</span>
+        <div style="font-size: 54px; margin-bottom: 12px;">🏆</div>
+        <span class="status-indicator-pill" style="font-size: 11px; margin-bottom: 8px;">Wonderwijs Digital Academy Certificaat</span>
+        <h2 id="certificaatCursusTitel" style="font-size: 24px; font-weight: 800; color: #0f172a; margin: 0 0 10px 0;">Certificaat</h2>
+        <p style="font-size: 14px; color: #64748b; margin-bottom: 24px;">Dit certificaat bevestigt dat onderstaande leerkracht alle modules succesvol heeft afgerond:</p>
+
+        <div style="background: linear-gradient(135deg, #f8fafc 0%, #f0fdf4 100%); border: 2.5px solid #8CC63F; border-radius: 18px; padding: 26px 20px; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(140, 198, 63, 0.12);">
+            <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #15803d; margin-bottom: 6px;">Uitreiking aan</div>
+            <h3 id="certificaatNaamLeerkracht" style="font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 4px 0;">Leerkracht Naam</h3>
+            <p id="certificaatSchool" style="font-size: 13px; color: #475569; margin: 0 0 14px 0;">Locatie / School</p>
+            <div style="display: flex; justify-content: center; align-items: center; gap: 20px; font-size: 12px; color: #64748b; border-top: 1px dashed #bbf7d0; padding-top: 12px;">
+                <span>📅 Datum: <strong id="certificaatDatum">Vandaag</strong></span>
+                <span>⭐ Status: <strong style="color: #15803d;">Volledig behaald</strong></span>
+            </div>
+        </div>
+
+        <button type="button" class="btn-large-reserve" onclick="window.print()" style="width: auto; margin: 0 auto; padding: 12px 28px;">
+            <span>🖨️ Certificaat Afdrukken / Opslaan als PDF</span>
+        </button>
+    </div>
+</div>
+
+<script src="auth-config.js?v=20261026e"></script>
+<script src="auth.js?v=20261118I"></script>
+<script src="script.js?v=20261130B"></script>
+</body>
+</html>
