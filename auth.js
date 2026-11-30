@@ -110,7 +110,7 @@
     }
 
     // Verwerk token data van Microsoft
-    function verwerkMicrosoftToken(payload) {
+    function verwerkMicrosoftToken(payload, rawIdToken = null, rawAccessToken = null) {
         if (!payload) return false;
 
         const email = (payload.email || payload.preferred_username || payload.upn || "").toLowerCase().trim();
@@ -121,6 +121,9 @@
         if (!valideerDomein(email)) {
             localStorage.removeItem('ww_huidige_leerkracht');
             localStorage.removeItem('ww_huidige_email');
+            localStorage.removeItem('ww_ms_id_token');
+            localStorage.removeItem('ww_ms_access_token');
+            localStorage.removeItem('ww_ms_token_exp');
             toonLoginScherm({
                 foutmelding: `<strong>Toegang geweigerd</strong><br>Je bent aangemeld met <u>${email || 'onbekend account'}</u>.<br>Alleen medewerkers met een <strong>${vereistDomein}</strong> account hebben toegang.`
             });
@@ -137,6 +140,19 @@
         localStorage.setItem('ww_huidige_leerkracht', naam);
         localStorage.setItem('ww_huidige_email', email);
         localStorage.setItem('ww_auth_provider', 'microsoft_sso');
+        if (rawIdToken) {
+            localStorage.setItem('ww_ms_id_token', rawIdToken);
+            if (payload.exp) {
+                localStorage.setItem('ww_ms_token_exp', String(payload.exp * 1000));
+            }
+        }
+        if (rawAccessToken) {
+            localStorage.setItem('ww_ms_access_token', rawAccessToken);
+        }
+
+        if (typeof window.signInFirebaseWithMicrosoft === 'function' && rawIdToken) {
+            window.signInFirebaseWithMicrosoft(rawIdToken, rawAccessToken || null);
+        }
 
         verbergLoginScherm();
 
@@ -146,6 +162,14 @@
 
         return true;
     }
+
+    window.getMicrosoftIdToken = function() {
+        const tok = localStorage.getItem('ww_ms_id_token');
+        const exp = parseInt(localStorage.getItem('ww_ms_token_exp') || '0', 10);
+        if (!tok) return null;
+        if (exp && Date.now() > exp) return null;
+        return tok;
+    };
 
     // Toon de beveiligde Microsoft SSO Inlogomgeving
     function toonLoginScherm(opties = {}) {
@@ -269,6 +293,7 @@
             mainApp.style.visibility = 'visible';
         }
     }
+    window.verbergLoginScherm = verbergLoginScherm;
 
     // Publieke functie: Inloggen met Microsoft 365 via directe redirect (betrouwbaarst voor alle browsers)
     window.loginMetMicrosoft = async function() {
@@ -292,7 +317,20 @@
         const btn = document.getElementById('msLoginBtn');
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = `<span>⏳ Doorsturen naar Microsoft 365...</span>`;
+            btn.innerHTML = `<span>⏳ Aanmelden via Microsoft 365...</span>`;
+        }
+
+        // Gebruik bij voorkeur de officiële Firebase Microsoft OAuth-koppeling zodat Firestore Rules direct werken
+        if (typeof window.loginMetFirebaseMicrosoft === 'function') {
+            try {
+                const ok = await window.loginMetFirebaseMicrosoft();
+                if (ok) return;
+            } catch (fbErr) {
+                console.warn("Firebase Microsoft login fallback check:", fbErr);
+                const msg = (fbErr && fbErr.message) ? fbErr.message : 'Aanmelden mislukt.';
+                toonLoginScherm({ foutmelding: `<strong>Aanmelden mislukt:</strong><br>${msg}` });
+                return;
+            }
         }
 
         try {
@@ -337,7 +375,7 @@
     };
 
     // Publieke functie: Uitloggen
-    window.logoutMicrosoft = function() {
+    window.logoutMicrosoft = async function() {
         localStorage.removeItem('ww_huidige_leerkracht');
         localStorage.removeItem('ww_huidige_email');
         localStorage.removeItem('ww_standaard_school');
@@ -345,8 +383,15 @@
         localStorage.removeItem('ww_ms_code_verifier');
         localStorage.removeItem('ww_ms_redirect_uri');
         localStorage.removeItem('ww_ms_auth_state');
+        localStorage.removeItem('ww_ms_id_token');
+        localStorage.removeItem('ww_ms_access_token');
+        localStorage.removeItem('ww_ms_token_exp');
 
-        window.location.reload();
+        if (typeof window.signOutFirebase === 'function') {
+            try { await window.signOutFirebase(); } catch(e) {}
+        }
+
+        window.location.replace('/login');
     };
 
     // Controleer redirect (code of id_token in huidige URL na terugkeer van Microsoft)
@@ -357,11 +402,22 @@
 
             const searchParams = new URLSearchParams(window.location.search);
             const code = searchParams.get('code');
+            const returnedState = searchParams.get('state');
+            const savedState = localStorage.getItem('ww_ms_auth_state');
             const codeVerifier = localStorage.getItem('ww_ms_code_verifier');
             const redirectUri = localStorage.getItem('ww_ms_redirect_uri') || (window.location.origin + window.location.pathname);
 
             // Ruim query string direct op uit de browser balk
             history.replaceState(null, '', window.location.pathname);
+
+            // CSRF-bescherming: verifieer OAuth state parameter
+            if (savedState && returnedState !== savedState) {
+                localStorage.removeItem('ww_ms_code_verifier');
+                localStorage.removeItem('ww_ms_auth_state');
+                toonLoginScherm({ foutmelding: '<strong>Beveiligingswaarschuwing:</strong> Ongeldige sessie-status (CSRF). Klik opnieuw op "Aanmelden met Microsoft 365".' });
+                return false;
+            }
+            localStorage.removeItem('ww_ms_auth_state');
 
             if (code && codeVerifier) {
                 localStorage.removeItem('ww_ms_code_verifier');
@@ -369,7 +425,7 @@
                     const tokenData = await wisselCodeOmVoorToken(code, codeVerifier, redirectUri);
                     if (tokenData && tokenData.id_token) {
                         const payload = decodeerJwtToken(tokenData.id_token);
-                        return verwerkMicrosoftToken(payload);
+                        return verwerkMicrosoftToken(payload, tokenData.id_token, tokenData.access_token || null);
                     }
                 } catch (e) {
                     console.error("Fout bij omwisselen code na redirect:", e);
@@ -398,7 +454,7 @@
             if (idToken) {
                 const payload = decodeerJwtToken(idToken);
                 history.replaceState(null, '', window.location.pathname);
-                return verwerkMicrosoftToken(payload);
+                return verwerkMicrosoftToken(payload, idToken, null);
             }
         }
         return false;
@@ -406,6 +462,17 @@
 
     // Hoofdfunctie voor authenticatiecontrole
     window.controleerSSOAuthenticatie = async function() {
+        // Eenmalige opschoning van oude pre-Firebase-Auth sessies in bestaande browsers
+        if (localStorage.getItem('ww_auth_v2_migrated') !== '1') {
+            localStorage.removeItem('ww_huidige_email');
+            localStorage.removeItem('ww_huidige_leerkracht');
+            localStorage.removeItem('ww_ms_id_token');
+            localStorage.removeItem('ww_ms_access_token');
+            localStorage.removeItem('ww_ms_token_exp');
+            localStorage.removeItem('auth_provider');
+            localStorage.setItem('ww_auth_v2_migrated', '1');
+        }
+
         // Controleer eerst of we net terugkeren van een Microsoft redirect
         const viaRedirect = await controleerRedirect();
         if (viaRedirect) {
@@ -414,14 +481,41 @@
 
         const opgeslagenEmail = localStorage.getItem('ww_huidige_email');
         const opgeslagenNaam = localStorage.getItem('ww_huidige_leerkracht');
+        const msIdToken = typeof window.getMicrosoftIdToken === 'function' ? window.getMicrosoftIdToken() : localStorage.getItem('ww_ms_id_token');
 
-        // Valideer bestaande sessie
-        if (opgeslagenEmail && valideerDomein(opgeslagenEmail) && opgeslagenNaam) {
+        const isLoginPage = /(^|\/)login(\.html)?$/i.test(window.location.pathname);
+
+        // Valideer bestaande sessie inclusief geldig, niet-verlopen Microsoft ID-token
+        if (opgeslagenEmail && valideerDomein(opgeslagenEmail) && opgeslagenNaam && msIdToken) {
+            if (isLoginPage) {
+                const target = sessionStorage.getItem('ww_redirect_after_login') || '/';
+                sessionStorage.removeItem('ww_redirect_after_login');
+                window.location.replace(target);
+                return true;
+            }
             verbergLoginScherm();
             return true;
         }
 
-        // Niet ingelogd: toon login scherm
+        // Ruim ongeldige, verlopen of handmatig gemanipuleerde sessiegegevens op
+        if (opgeslagenEmail || opgeslagenNaam || localStorage.getItem('ww_ms_id_token')) {
+            localStorage.removeItem('ww_huidige_email');
+            localStorage.removeItem('ww_huidige_leerkracht');
+            localStorage.removeItem('ww_ms_id_token');
+            localStorage.removeItem('ww_ms_access_token');
+            localStorage.removeItem('ww_ms_token_exp');
+            localStorage.removeItem('auth_provider');
+            if (typeof window.signOutFirebase === 'function') {
+                window.signOutFirebase();
+            }
+        }
+
+        // Niet ingelogd: stuur door naar kale login.html (of toon login formulier als we al op login.html zijn)
+        if (!isLoginPage) {
+            sessionStorage.setItem('ww_redirect_after_login', window.location.pathname + window.location.search);
+            window.location.replace('/login');
+            return false;
+        }
         toonLoginScherm();
         return false;
     };

@@ -58,7 +58,7 @@ html {
 }
 
 body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Ubuntu', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: var(--slate-800);
     min-height: 100vh;
     background: 
@@ -118,6 +118,7 @@ body::after {
     display: grid;
     grid-template-columns: 270px 1fr;
     min-height: 100vh;
+    min-height: 100dvh;
     width: 100%;
     max-width: 100%;
     margin: 0;
@@ -130,7 +131,6 @@ body::after {
     overflow-x: hidden;
     position: relative;
     z-index: 1;
-    transition: all 0.4s var(--spring-easing);
 }
 
 /* =========================================================
@@ -1522,22 +1522,30 @@ body::after {
 }
 
 .leskist-card {
-    background: var(--glass-card);
-    backdrop-filter: blur(25px);
-    -webkit-backdrop-filter: blur(25px);
+    background: #ffffff;
     border: 1.5px solid var(--glass-border);
     border-radius: var(--radius-lg);
     overflow: hidden;
-    box-shadow: var(--glass-shadow);
-    transition: all 0.35s var(--spring-easing);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
     display: flex;
     flex-direction: column;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
 }
 
-.leskist-card:hover {
-    transform: translateY(-5px);
-    box-shadow: var(--glass-shadow-hover);
-    border-color: rgba(255, 255, 255, 1);
+@media (hover: hover) and (pointer: fine) {
+    .leskist-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 24px rgba(15, 23, 42, 0.09);
+        border-color: rgba(255, 255, 255, 1);
+    }
+
+    .leskist-card:hover .leskist-image-container img {
+        transform: scale(1.04);
+    }
 }
 
 .leskist-image-container {
@@ -1552,11 +1560,7 @@ body::after {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.4s var(--spring-easing);
-}
-
-.leskist-card:hover .leskist-image-container img {
-    transform: scale(1.05);
+    transition: transform 0.3s ease;
 }
 
 .leskist-body {
@@ -2007,15 +2011,15 @@ body::after {
 }
 
 /* =========================================================
-   14. MOBIELE RESPONSIVENESS (<= 768px)
+   14. MOBIELE & TABLET RESPONSIVENESS (<= 1024px)
    ========================================================= */
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
     body {
-        background-attachment: scroll;
+        background-attachment: scroll !important;
     }
 
     body::before, body::after {
-        display: none; /* Schakel zware blurs uit op mobiele GPU */
+        display: none !important; /* Schakel zware GPU orbs uit op mobiel en iPad */
     }
 
     .dashboard-container {
@@ -2024,10 +2028,14 @@ body::after {
         margin: 0 !important;
         width: 100% !important;
         min-height: 100vh !important;
+        min-height: 100dvh !important;
         border-radius: 0 !important;
         border: none !important;
         box-shadow: none !important;
-        background: rgba(255, 255, 255, 0.92) !important;
+        background: rgba(255, 255, 255, 0.95) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        transition: none !important;
     }
 
     .sidebar {
@@ -2041,6 +2049,7 @@ body::after {
         align-items: center !important;
         background: rgba(255, 255, 255, 0.95) !important;
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03) !important;
+        position: relative !important;
     }
 
     .logo {
@@ -2068,12 +2077,51 @@ body::after {
     }
 
     .main-content {
-        padding: 16px 14px 105px 14px !important;
+        padding: 18px 16px 110px 16px !important;
         max-height: none !important;
         overflow-x: hidden !important;
         width: 100% !important;
         max-width: 100vw !important;
         box-sizing: border-box !important;
+    }
+
+    #docentKistControls {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    #docentKistControls > div:last-child {
+        width: 100% !important;
+    }
+
+    #docentKistZoekInput {
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    #docentKistFilters {
+        width: 100% !important;
+        overflow-x: auto !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding-bottom: 4px !important;
+        scrollbar-width: none;
+    }
+
+    #docentKistFilters::-webkit-scrollbar {
+        display: none;
+    }
+
+    #docentKistFilters .filter-btn {
+        flex-shrink: 0 !important;
+    }
+
+    .leskisten-grid {
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
+        gap: 16px !important;
     }
 
     .top-bar {
@@ -3379,9 +3427,30 @@ body::after {
     padding: 0 6px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
     .mobile-bottom-nav {
         display: flex !important;
+    }
+}
+
+/* Touch screen stabilisatie (iPads & Tablets) */
+@media (hover: none) or (pointer: coarse) {
+    body {
+        background-attachment: scroll !important;
+    }
+    body::before, body::after {
+        display: none !important;
+    }
+    .dashboard-container {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .leskist-card:hover {
+        transform: none !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05) !important;
+    }
+    .leskist-card:hover .leskist-image-container img {
+        transform: none !important;
     }
 }
 
@@ -3463,4 +3532,2251 @@ body::after {
         transform: translateY(0);
     }
 }
+
+/* =========================================================
+   14. LESKAARTEN & BIJLAGEN DROPDOWN (PRO GRAPHIC DESIGN)
+   ========================================================= */
+.pdf-dropdown-wrapper {
+    position: relative;
+    width: 100%;
+    margin-bottom: 16px;
+}
+
+.pdf-dropdown-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    text-align: left;
+    user-select: none;
+}
+
+.pdf-dropdown-btn:hover {
+    border-color: #8CC63F;
+    background: #fafdf7;
+    box-shadow: 0 4px 12px rgba(140, 198, 63, 0.12);
+}
+
+.pdf-dropdown-btn.active,
+.pdf-dropdown-btn[aria-expanded="true"] {
+    border-color: #8CC63F;
+    background: #f7fee7;
+    box-shadow: 0 0 0 3px rgba(140, 198, 63, 0.15);
+}
+
+.pdf-dropdown-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.pdf-dropdown-icon {
+    font-size: 18px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #f1f5f9;
+}
+
+.pdf-dropdown-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.pdf-dropdown-arrow,
+.pdf-dropdown-chevron {
+    font-size: 11px;
+    color: #64748b;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease;
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+.pdf-dropdown-btn.active .pdf-dropdown-arrow,
+.pdf-dropdown-btn[aria-expanded="true"] .pdf-dropdown-arrow,
+.pdf-dropdown-btn.active .pdf-dropdown-chevron,
+.pdf-dropdown-btn[aria-expanded="true"] .pdf-dropdown-chevron {
+    transform: rotate(180deg);
+    color: #4d7c0f;
+}
+
+.pdf-dropdown-menu {
+    display: none;
+    margin-top: 8px;
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pdf-dropdown-menu.open {
+    display: flex !important;
+    animation: dropdownFadeIn 0.2s ease-out;
+}
+
+@keyframes dropdownFadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.pdf-dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 10px 14px;
+    transition: all 0.15s ease;
+}
+
+.pdf-dropdown-item:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.pdf-item-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.pdf-item-file-icon {
+    font-size: 20px;
+    flex-shrink: 0;
+}
+
+.pdf-item-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.pdf-item-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.pdf-item-size {
+    font-size: 11.5px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.btn-pdf-download,
+.btn-pdf-item-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 14px;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+
+.btn-pdf-download:hover,
+.btn-pdf-item-action:hover {
+    background: #8CC63F;
+    color: #ffffff;
+    border-color: #8CC63F;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(140, 198, 63, 0.3);
+}
+
+/* =========================================================
+   15. EXTERNAL LINK / SHAREPOINT CARD
+   ========================================================= */
+.material-ext-link-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 15px;
+    background: #f0f9ff;
+    border: 1.5px solid #bae6fd;
+    border-radius: 12px;
+    text-decoration: none;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 3px rgba(2, 132, 199, 0.04);
+}
+
+.material-ext-link-card:hover {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.15);
+}
+
+.ext-link-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ext-link-icon {
+    font-size: 20px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #bae6fd;
+    flex-shrink: 0;
+}
+
+.ext-link-left strong {
+    display: block;
+    font-size: 13.5px;
+    color: #0369a1;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.ext-link-left span {
+    display: block;
+    font-size: 11px;
+    color: #0284c7;
+    margin-top: 1px;
+}
+
+.ext-link-arrow {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0284c7;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.material-ext-link-card:hover .ext-link-arrow {
+    transform: translate(2px, -2px);
+}
+
+/* =========================================================
+   16. FOTO GALERIJ ONDER HET FILMPJE
+   ========================================================= */
+.modal-galerij-box {
+    margin-top: 22px;
+    background: #ffffff;
+    border: 1px solid var(--slate-200);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.galerij-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.galerij-header-icon {
+    font-size: 16px;
+}
+
+.galerij-header-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--slate-900);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0;
+    flex: 1;
+}
+
+.galerij-count-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--slate-500);
+    background: var(--slate-100);
+    padding: 2px 8px;
+    border-radius: 9999px;
+}
+
+.galerij-grid {
+    display: grid;
+    gap: 10px;
+}
+
+.galerij-grid.count-1 {
+    grid-template-columns: 1fr;
+}
+
+.galerij-grid.count-2 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.galerij-grid.count-3 {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
+.galerij-grid.count-4, .galerij-grid.count-5, .galerij-grid.count-6 {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+
+.galerij-thumbnail-wrapper {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 4/3;
+    background: #f1f5f9;
+    cursor: pointer;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.galerij-thumbnail-wrapper img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.4s ease;
+}
+
+.galerij-thumbnail-wrapper:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.15);
+    border-color: #8CC63F;
+}
+
+.galerij-thumbnail-wrapper:hover img {
+    transform: scale(1.06);
+}
+
+.galerij-hover-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.4);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.galerij-hover-overlay span {
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 9999px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+}
+
+.galerij-thumbnail-wrapper:hover .galerij-hover-overlay {
+    opacity: 1;
+}
+
+/* Lightbox Modal (Afbeeldingen fullscreen vergroten) */
+.lightbox-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999999; /* Ruim boven de Canva reader (z-index: 99999) zodat vergroten direct over de les opent */
+    background: rgba(15, 23, 42, 0.90);
+    backdrop-filter: blur(14px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    animation: fadeIn 0.2s ease-out;
+}
+
+.lightbox-dialog {
+    position: relative;
+    max-width: 95vw;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.lightbox-dialog img {
+    max-width: 100%;
+    max-height: 85vh;
+    object-fit: contain;
+    border-radius: 14px;
+    box-shadow: 0 25px 60px -10px rgba(0,0,0,0.65);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    image-rendering: -webkit-optimize-contrast;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: -45px;
+    right: 0;
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+    border: none;
+    font-size: 28px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease;
+}
+
+.lightbox-close:hover {
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.lightbox-caption {
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    margin-top: 12px;
+    text-align: center;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+
+/* =========================================================
+   17. E-LEARNING STYLES & MODULES
+   ========================================================= */
+.elearning-hero {
+    background: linear-gradient(135deg, rgba(255,255,255,0.92) 0%, rgba(240, 253, 244, 0.85) 100%);
+    border: 1px solid var(--slate-200);
+    border-radius: var(--radius-lg);
+    padding: 30px 36px;
+    margin-bottom: 28px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+
+.elearning-hero-text h2 {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.4px;
+    margin: 0 0 6px 0;
+}
+
+.elearning-hero-text p {
+    font-size: 14px;
+    color: #64748b;
+    max-width: 600px;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.elearning-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 24px;
+}
+
+.elearning-card {
+    background: #ffffff;
+    border: 1px solid var(--slate-200);
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    position: relative;
+}
+
+.elearning-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.1);
+    border-color: #8CC63F;
+}
+
+.elearning-thumbnail-box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16/9;
+    background: #f1f5f9;
+    overflow: hidden;
+}
+
+.elearning-thumbnail-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s ease;
+}
+
+.elearning-card:hover .elearning-thumbnail-box img {
+    transform: scale(1.05);
+}
+
+.elearning-card-badges {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+}
+
+.elearning-cat-badge {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(8px);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    letter-spacing: 0.03em;
+}
+
+.elearning-dur-badge {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(8px);
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+}
+
+.elearning-card-body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.elearning-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 11.5px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.elearning-card-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.2px;
+    line-height: 1.35;
+    margin: 0 0 8px 0;
+}
+
+.elearning-card-desc {
+    font-size: 13px;
+    color: #475569;
+    line-height: 1.55;
+    margin: 0 0 16px 0;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.elearning-card-footer {
+    padding-top: 14px;
+    border-top: 1px solid #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.elearning-author {
+    font-size: 11.5px;
+    color: #64748b;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.btn-elearning-start {
+    background: linear-gradient(135deg, #8CC63F 0%, #6fa62c 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 6px rgba(140, 198, 63, 0.25);
+}
+
+.btn-elearning-start:hover {
+    background: linear-gradient(135deg, #78ab31 0%, #5d8e23 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(140, 198, 63, 0.35);
+}
+
+/* Admin Galerij Manager styling in Modal */
+.admin-galerij-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.admin-galerij-item {
+    position: relative;
+    border-radius: 8px;
+    overflow: hidden;
+    aspect-ratio: 1;
+    border: 1.5px solid #cbd5e1;
+    background: #f8fafc;
+}
+
+.admin-galerij-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.admin-galerij-item .btn-remove-galerij {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: rgba(239, 68, 68, 0.85);
+    color: white;
+    border: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    transition: background 0.2s;
+}
+
+.admin-galerij-item .btn-remove-galerij:hover {
+    background: #dc2626;
+}
+
+/* Knop voor zichtbaarheid / conceptmodus van e-learning cursussen in beheer */
+.btn-table-visibility {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 1.5px solid transparent;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.btn-table-visibility.visible {
+    background: #f0fdf4;
+    color: #15803d;
+    border-color: #86efac;
+}
+
+.btn-table-visibility.visible:hover {
+    background: #dcfce7;
+    border-color: #4ade80;
+}
+
+.btn-table-visibility.hidden {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fca5a5;
+}
+
+.btn-table-visibility.hidden:hover {
+    background: #fee2e2;
+    border-color: #f87171;
+}
+
+.badge-draft-pill {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* =========================================================
+   18. CANVA DESIGN SCHOOL - IN-HOUSE E-LEARNING INTERFACE
+   ========================================================= */
+.canva-course-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+
+.btn-back-overview {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    color: #334155;
+    padding: 8px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.2s;
+}
+
+.btn-back-overview:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    transform: translateX(-2px);
+}
+
+.canva-course-container {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 32px;
+    align-items: start;
+}
+
+@media (max-width: 992px) {
+    .canva-course-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Accordion lessensysteem */
+.canva-lesson-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.canva-lesson-accordion {
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 18px;
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.canva-lesson-accordion:hover {
+    border-color: #cbd5e1;
+}
+
+.canva-lesson-accordion.active {
+    border-color: #8b5cf6;
+    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.08);
+}
+
+/* Voltooide les weergave (Geheel groen gemarkeerd in overzicht) */
+.canva-lesson-accordion.completed-lesson {
+    background: #f0fdf4;
+    border-color: #86efac;
+    box-shadow: 0 3px 12px rgba(34, 197, 94, 0.08);
+}
+
+.canva-lesson-accordion.completed-lesson:hover {
+    border-color: #4ade80;
+    box-shadow: 0 4px 16px rgba(34, 197, 94, 0.12);
+}
+
+.canva-lesson-accordion.completed-lesson.active {
+    border-color: #22c55e;
+    box-shadow: 0 6px 20px rgba(34, 197, 94, 0.15);
+}
+
+.canva-lesson-accordion.completed-lesson .canva-lesson-header {
+    background: #f0fdf4;
+}
+
+.canva-lesson-accordion.completed-lesson .canva-lesson-icon-box {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #15803d;
+    font-weight: 800;
+}
+
+.canva-lesson-accordion.completed-lesson .canva-lesson-tag {
+    color: #15803d;
+}
+
+.canva-lesson-accordion.completed-lesson .canva-lesson-chevron {
+    color: #16a34a;
+}
+
+.canva-lesson-completed-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #dcfce7;
+    color: #15803d;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    border: 1px solid #86efac;
+    letter-spacing: 0.2px;
+}
+
+.canva-lesson-progress-badge {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    border: 1px solid #cbd5e1;
+}
+
+.canva-lesson-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 22px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.canva-lesson-icon-box {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    flex-shrink: 0;
+}
+
+.canva-lesson-title-area {
+    flex: 1;
+    min-width: 0;
+}
+
+.canva-lesson-tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: none;
+    letter-spacing: 0.2px;
+    display: block;
+    margin-bottom: 2px;
+}
+
+.canva-lesson-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.35;
+    margin: 0;
+    letter-spacing: -0.2px;
+}
+
+.canva-lesson-chevron {
+    font-size: 15px;
+    color: #64748b;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+}
+
+.canva-lesson-accordion.active .canva-lesson-chevron {
+    transform: rotate(180deg);
+    color: #7c3aed;
+}
+
+.canva-lesson-body {
+    padding: 0 22px 20px 22px;
+    display: none;
+}
+
+.canva-lesson-accordion.active .canva-lesson-body {
+    display: block;
+}
+
+.canva-lesson-desc {
+    font-size: 14px;
+    color: #475569;
+    line-height: 1.6;
+    margin: 0 0 16px 0;
+}
+
+/* Activiteitenlijst binnen een les */
+.canva-activity-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.canva-activity-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 20px;
+    background: #f8fafc;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    text-decoration: none;
+}
+
+.canva-activity-card:hover {
+    background: #ffffff;
+    border-color: #8b5cf6;
+    transform: translateY(-1.5px);
+    box-shadow: 0 6px 16px rgba(139, 92, 246, 0.08);
+}
+
+.canva-activity-card.completed {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.canva-activity-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.canva-activity-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+}
+
+.canva-activity-subtitle {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.canva-activity-action-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #f3e8ff;
+    color: #7c3aed;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.canva-activity-card:hover .canva-activity-action-btn {
+    transform: scale(1.08);
+    background: #7c3aed;
+    color: #ffffff;
+}
+
+.canva-activity-card.completed .canva-activity-action-btn {
+    background: #dcfce7;
+    color: #16a34a;
+}
+
+.canva-activity-card.completed .canva-activity-action-btn:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    transform: scale(1.12);
+}
+
+.canva-activity-card.completed .canva-activity-action-btn:hover span {
+    display: none;
+}
+
+.canva-activity-card.completed .canva-activity-action-btn:hover::after {
+    content: '✕';
+    font-weight: 800;
+    font-size: 15px;
+}
+
+.canva-activity-done-badge {
+    color: #16a34a;
+    background: #dcfce7;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    border: 1px solid rgba(22, 163, 74, 0.25);
+}
+
+.canva-activity-done-badge:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: rgba(220, 38, 38, 0.35);
+}
+
+.canva-activity-done-badge .undo-hint {
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+/* Rechterkolom: Certificaat, Statistieken & Key Skills */
+.canva-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    position: sticky;
+    top: 20px;
+}
+
+.canva-cert-card {
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 24px;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+}
+
+.canva-cert-preview {
+    background: linear-gradient(135deg, #f8fafc 0%, #f3e8ff 100%);
+    border: 2px dashed #cbd5e1;
+    border-radius: 14px;
+    padding: 24px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.canva-cert-preview.earned {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 2px solid #8CC63F;
+}
+
+.canva-cert-badge {
+    font-size: 34px;
+    margin-bottom: 8px;
+}
+
+.canva-cert-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.2px;
+    margin-bottom: 4px;
+}
+
+.canva-cert-sub {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64748b;
+}
+
+.btn-canva-cert {
+    width: 100%;
+    padding: 12px 18px;
+    border-radius: 12px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.btn-canva-cert:hover:not(:disabled) {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
+.btn-canva-cert.earned {
+    background: linear-gradient(135deg, #8CC63F 0%, #6fa62c 100%);
+    color: #ffffff;
+    border: none;
+    box-shadow: 0 4px 14px rgba(140, 198, 63, 0.3);
+}
+
+.canva-learner-counter {
+    margin-top: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.canva-stats-card {
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.canva-stat-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.canva-stat-icon {
+    font-size: 16px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+}
+
+.canva-skills-wrapper {
+    padding-top: 16px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.canva-skills-label {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0 0 10px 0;
+}
+
+.canva-skills-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.canva-skill-pill {
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    border: 1px solid #e2e8f0;
+}
+
+/* =========================================================
+   19. IN-PORTAL LESSPELER & GIDS VIEWER MODAL
+   ========================================================= */
+.activity-player-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+.activity-player-dialog {
+    background: #ffffff;
+    width: 100%;
+    max-width: 900px;
+    max-height: 92vh;
+    border-radius: 20px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+    border: 1px solid #e2e8f0;
+}
+
+.activity-player-header {
+    padding: 16px 24px;
+    border-bottom: 1.5px solid #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #ffffff;
+    gap: 15px;
+}
+
+.activity-player-title-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.activity-player-body {
+    padding: 26px 30px;
+    overflow-y: auto;
+    flex: 1;
+    color: #334155;
+    line-height: 1.7;
+    font-size: 15px;
+}
+
+.activity-player-body h3 {
+    font-size: 20px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0 0 12px 0;
+    letter-spacing: -0.2px;
+}
+
+.activity-player-body h4 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 20px 0 8px 0;
+}
+
+.activity-player-body p {
+    margin: 0 0 14px 0;
+}
+
+.activity-player-body ul, .activity-player-body ol {
+    margin: 0 0 16px 0;
+    padding-left: 22px;
+}
+
+.activity-player-body li {
+    margin-bottom: 6px;
+}
+
+.activity-player-footer {
+    padding: 16px 24px;
+    border-top: 1.5px solid #f1f5f9;
+    background: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+/* Callout box in lessen */
+.lesson-callout {
+    background: #f0fdf4;
+    border-left: 4px solid #8CC63F;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 18px 0;
+    font-size: 14px;
+    color: #166534;
+}
+
+.lesson-callout strong {
+    color: #14532d;
+}
+
+/* Admin Lesson Builder in Cursus Modal */
+.admin-lesson-builder {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.admin-lesson-item {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.admin-activity-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px;
+    margin-top: 8px;
+}
+
+/* ==============================================================
+   CANVA DESIGN SCHOOL IMMERSIVE LESSON READER (3-KOLOMS LAYOUT)
+   ============================================================== */
+.canva-reader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-family: 'Ubuntu', system-ui, -apple-system, sans-serif;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+/* Bovenbalk van de Canva lezer */
+.canva-reader-header {
+    height: 60px;
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid #e2e8f0;
+    background: #ffffff;
+    flex-shrink: 0;
+}
+
+.canva-reader-brand {
+    width: 280px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-right: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.canva-reader-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 800;
+    font-size: 17px;
+    color: #7c3aed;
+    letter-spacing: -0.4px;
+}
+
+.canva-reader-close-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.canva-reader-close-btn:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: #fca5a5;
+    transform: rotate(90deg);
+}
+
+.canva-reader-topbar-banner {
+    flex: 1;
+    background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    color: #ffffff;
+}
+
+.canva-reader-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.canva-reader-toggle-menu {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    color: white;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.canva-reader-toggle-menu:hover {
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.canva-reader-banner-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.btn-finish-lesson {
+    background: #ffffff;
+    color: #0f172a;
+    border: none;
+    padding: 9px 20px;
+    border-radius: 9999px;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-finish-lesson:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    background: #f8fafc;
+}
+
+.btn-finish-lesson.completed {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.btn-finish-lesson.completed:hover {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+/* 2-Koloms lezer container (Linker menu + Volledige centrale lesweergave) */
+.canva-reader-container {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+@media (max-width: 1200px) {
+    .canva-reader-brand {
+        width: 250px;
+    }
+    .canva-reader-container {
+        grid-template-columns: 250px 1fr;
+    }
+}
+
+@media (max-width: 992px) {
+    .canva-reader-brand {
+        width: auto;
+        border-right: none;
+    }
+    .canva-reader-container {
+        grid-template-columns: 1fr;
+    }
+    .canva-reader-sidebar-left {
+        display: none !important;
+    }
+    .canva-reader-sidebar-left.mobile-open {
+        display: flex !important;
+        position: fixed;
+        top: 60px;
+        left: 0;
+        bottom: 0;
+        width: 280px;
+        z-index: 10000;
+        box-shadow: 4px 0 20px rgba(0,0,0,0.15);
+    }
+}
+
+/* Zijbalk inklap status (Hamburger menu toggle) */
+.canva-reader-overlay.sidebar-collapsed .canva-reader-brand {
+    display: none !important;
+}
+
+.canva-reader-overlay.sidebar-collapsed .canva-reader-sidebar-left {
+    display: none !important;
+}
+
+.canva-reader-overlay.sidebar-collapsed .canva-reader-container {
+    grid-template-columns: 1fr;
+}
+
+.canva-reader-overlay.sidebar-collapsed .canva-reader-banner-close-btn {
+    display: flex !important;
+}
+
+@media (max-width: 992px) {
+    .canva-reader-overlay.sidebar-collapsed .canva-reader-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Linker kolom: Lesoverzicht & onderdelen */
+.canva-reader-sidebar-left {
+    border-right: 1px solid #e2e8f0;
+    padding: 24px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #ffffff;
+    gap: 20px;
+}
+
+.canva-sidebar-lesson-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: none;
+    letter-spacing: 0.2px;
+    margin-bottom: 4px;
+    display: block;
+}
+
+.canva-sidebar-lesson-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.35;
+    margin: 0 0 16px 0;
+}
+
+.canva-reader-act-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.canva-reader-act-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1.5px solid transparent;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-decoration: none;
+    color: inherit;
+}
+
+.canva-reader-act-card:hover {
+    background: #f1f5f9;
+}
+
+.canva-reader-act-card.active {
+    background: #f3e8ff;
+    border-color: #c084fc;
+}
+
+.canva-reader-act-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.canva-reader-act-card.active .canva-reader-act-num {
+    background: #7c3aed;
+    color: #ffffff;
+}
+
+.canva-reader-act-card.completed .canva-reader-act-num {
+    background: #16a34a;
+    color: #ffffff;
+}
+
+.canva-reader-act-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.canva-reader-act-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+    margin-bottom: 2px;
+}
+
+.canva-reader-act-card.active .canva-reader-act-name {
+    color: #581c87;
+}
+
+.canva-reader-act-type {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.btn-continue-later {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border-radius: 10px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    font-weight: 700;
+    font-size: 13px;
+    color: #334155;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+}
+
+.btn-continue-later:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+/* Middelste kolom: Lees- en instructiegebied */
+.canva-reader-main {
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto;
+    padding: 40px 48px 80px 48px;
+    display: flex;
+    justify-content: center;
+    box-sizing: border-box !important;
+    width: 100%;
+    -webkit-overflow-scrolling: touch;
+    transform: translateZ(0);
+}
+
+@media (max-width: 768px) {
+    .canva-reader-main {
+        padding: 24px 18px 60px 18px;
+    }
+}
+
+.canva-reader-article {
+    width: 100%;
+    max-width: 860px;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+    margin: 0 auto;
+}
+
+.canva-guide-pill {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    background: #f3e8ff;
+    color: #7c3aed;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    margin-bottom: 12px;
+    text-transform: capitalize;
+}
+
+.canva-guide-title {
+    font-size: 32px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.25;
+    letter-spacing: -0.5px;
+    margin: 0 0 12px 0;
+}
+
+.canva-guide-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #64748b;
+    margin-bottom: 18px;
+}
+
+.canva-guide-intro {
+    font-size: 16px;
+    color: #334155;
+    line-height: 1.6;
+    margin: 0 0 26px 0;
+}
+
+/* "What you'll learn" card */
+.canva-learn-card {
+    border: 1.5px solid #c084fc;
+    border-radius: 18px;
+    padding: 22px 26px;
+    background: #ffffff;
+    margin-bottom: 30px;
+    position: relative;
+    box-shadow: 0 4px 16px rgba(192, 132, 252, 0.08);
+}
+
+.canva-learn-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 14px;
+}
+
+.canva-learn-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+    letter-spacing: -0.3px;
+}
+
+.canva-learn-icon {
+    font-size: 26px;
+}
+
+.canva-learn-list {
+    margin: 0 0 14px 0;
+    padding-left: 20px;
+    color: #334155;
+    font-size: 14.5px;
+    line-height: 1.65;
+}
+
+.canva-learn-list li {
+    margin-bottom: 5px;
+}
+
+.canva-learn-toggle {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #7c3aed;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Rijke lesinhoud en afbeeldingen in de gids (Automatisch in Ubuntu) */
+/* ==============================================================
+   VOLLEDIGE LETTERTYPE HARMONISATIE VOOR DE LESOMGEVING
+   Alle lessen (huidig en toekomstig) 100% in Ubuntu
+   ============================================================== */
+.canva-reader-overlay,
+.canva-reader-overlay *,
+.canva-reader-overlay *:not(i):not(svg),
+.canva-reader-article,
+.canva-reader-article *,
+.canva-guide-body,
+.canva-guide-body *,
+#playerActivityBody,
+#playerActivityBody *,
+.visual-lesson-editor,
+.visual-lesson-editor * {
+    font-family: 'Ubuntu', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* Strikte standaardisatie van de lesinhoud (overruled alle geplakte HTML-formaten) */
+#playerActivityBody,
+.canva-guide-body {
+    font-family: 'Ubuntu', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 15.5px !important;
+    line-height: 1.75 !important;
+    color: #334155 !important;
+    letter-spacing: -0.1px;
+}
+
+#playerActivityBody p,
+.canva-guide-body p,
+#playerActivityBody span:not(.canva-guide-img-caption span),
+.canva-guide-body span:not(.canva-guide-img-caption span),
+#playerActivityBody div:not(.canva-guide-img-container):not(.lesson-callout):not(.canva-guide-img-caption),
+.canva-guide-body div:not(.canva-guide-img-container):not(.lesson-callout):not(.canva-guide-img-caption) {
+    font-family: 'Ubuntu', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 15.5px !important;
+    line-height: 1.75 !important;
+    color: #334155 !important;
+    margin: 0 0 16px 0;
+}
+
+#playerActivityBody h1,
+.canva-guide-body h1,
+#playerActivityBody h2,
+.canva-guide-body h2,
+#playerActivityBody h3,
+.canva-guide-body h3,
+#playerActivityBody h4,
+.canva-guide-body h4,
+#playerActivityBody h5,
+.canva-guide-body h5 {
+    font-family: 'Ubuntu', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.3px !important;
+}
+
+#playerActivityBody h1,
+.canva-guide-body h1 {
+    font-size: 26px !important;
+    margin: 40px 0 16px 0 !important;
+    line-height: 1.3 !important;
+}
+
+#playerActivityBody h2,
+.canva-guide-body h2 {
+    font-size: 22px !important;
+    margin: 36px 0 14px 0 !important;
+    line-height: 1.3 !important;
+}
+
+#playerActivityBody h3,
+.canva-guide-body h3 {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    margin: 34px 0 12px 0 !important;
+    scroll-margin-top: 30px;
+    line-height: 1.35 !important;
+}
+
+#playerActivityBody h4,
+.canva-guide-body h4 {
+    font-size: 16.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    margin: 24px 0 10px 0 !important;
+    line-height: 1.4 !important;
+}
+
+#playerActivityBody ul, 
+.canva-guide-body ul,
+#playerActivityBody ol,
+.canva-guide-body ol {
+    margin: 0 0 18px 0 !important;
+    padding-left: 24px !important;
+    color: #334155 !important;
+    font-family: 'Ubuntu', system-ui, -apple-system, sans-serif !important;
+}
+
+#playerActivityBody li,
+.canva-guide-body li {
+    margin-bottom: 7px !important;
+    line-height: 1.7 !important;
+    font-size: 15.5px !important;
+    color: #334155 !important;
+    font-family: 'Ubuntu', system-ui, -apple-system, sans-serif !important;
+}
+
+#playerActivityBody strong,
+.canva-guide-body strong,
+#playerActivityBody b,
+.canva-guide-body b {
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    font-family: 'Ubuntu', system-ui, -apple-system, sans-serif !important;
+}
+
+/* Afbeeldingskader binnen de les */
+.canva-guide-img-container {
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #ffffff;
+    margin: 22px 0;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
+}
+
+.canva-guide-img-container:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+}
+
+.canva-guide-img-container img,
+.canva-guide-body img,
+.canva-reader-article img,
+.visual-lesson-editor img {
+    max-width: 100% !important;
+    width: 100% !important;
+    height: auto !important;
+    display: block !important;
+    cursor: zoom-in;
+    object-fit: contain !important;
+    box-sizing: border-box !important;
+    image-rendering: -webkit-optimize-contrast;
+}
+
+.canva-guide-img-caption {
+    padding: 10px 16px;
+    font-size: 12.5px;
+    color: #64748b;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+}
+
+/* =========================================================
+   19. VISUELE LESVERWERKER (WYSIWYG TAAKBALK & EDITOR)
+   ========================================================= */
+.visual-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    align-items: center;
+    box-sizing: border-box;
+}
+
+.visual-toolbar-btn {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s;
+    user-select: none;
+}
+
+.visual-toolbar-btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.visual-toolbar-btn:active {
+    transform: scale(0.97);
+}
+
+.visual-toolbar-btn.btn-accent {
+    background: #8CC63F;
+    color: white;
+    border-color: #7ab332;
+}
+
+.visual-toolbar-btn.btn-accent:hover {
+    background: #7ab332;
+    color: white;
+}
+
+.visual-lesson-editor {
+    min-height: 180px;
+    max-height: 480px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 0 0 8px 8px;
+    padding: 14px 16px;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #1e293b;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.visual-lesson-editor:focus {
+    border-color: #8CC63F;
+    box-shadow: 0 0 0 3px rgba(140, 198, 63, 0.15);
+}
+
+.visual-lesson-editor h3 {
+    font-size: 18px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 18px 0 8px 0;
+}
+
+.visual-lesson-editor p {
+    margin: 0 0 10px 0;
+}
+
+.visual-lesson-editor ul,
+.visual-lesson-editor ol {
+    margin: 0 0 14px 0;
+    padding-left: 22px;
+}
+
+.visual-lesson-editor li {
+    margin-bottom: 4px;
+}
+
+.visual-lesson-editor .lesson-callout {
+    background: rgba(140, 198, 63, 0.12);
+    border-left: 4px solid #8CC63F;
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin: 14px 0;
+}
+
+.canva-reader-sidebar-right {
+    display: none !important;
+}
+
+/* Toolbar voor beheerders in lesson builder om direct afbeeldingen en koppen in te voegen */
+.admin-activity-toolbar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+}
+
+.admin-tool-btn {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s;
+}
+
+.admin-tool-btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.admin-tool-btn.btn-tool-img {
+    background: #f3e8ff;
+    border-color: #c084fc;
+    color: #6b21a8;
+}
+
+.admin-tool-btn.btn-tool-img:hover {
+    background: #e9d5ff;
+}
+
+/* ==============================================================
+   CELEBRATION POPUP: LES AFGEROND (CANVA REGENBOOG MODAL)
+   ============================================================== */
+.celebration-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeInCelebration 0.25s ease-out;
+}
+
+@keyframes fadeInCelebration {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.celebration-modal-dialog {
+    width: 100%;
+    max-width: 480px;
+    background: #ffffff;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.28);
+    animation: popInCelebration 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+@keyframes popInCelebration {
+    from { transform: scale(0.92) translateY(12px); opacity: 0; }
+    to { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.celebration-banner {
+    width: 100%;
+    height: 175px;
+    overflow: hidden;
+    position: relative;
+    background: linear-gradient(135deg, #f43f5e 0%, #ec4899 45%, #a855f7 80%, #8b5cf6 100%);
+}
+
+.celebration-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.celebration-body {
+    padding: 28px 32px 34px 32px;
+    text-align: center;
+}
+
+.celebration-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.4px;
+    margin: 0 0 8px 0;
+}
+
+.celebration-text {
+    font-size: 14.5px;
+    color: #64748b;
+    line-height: 1.55;
+    margin: 0 0 26px 0;
+}
+
+.celebration-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn-celebration-next {
+    background: #7c3aed;
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 22px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.3);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-celebration-next:hover {
+    background: #6d28d9;
+    transform: translateY(-1.5px);
+    box-shadow: 0 6px 20px rgba(124, 58, 237, 0.4);
+}
+
+.btn-celebration-course {
+    background: #ffffff;
+    color: #334155;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-celebration-course:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+
+
 

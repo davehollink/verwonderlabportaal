@@ -20,10 +20,20 @@ function safeGetLocal(key, defaultData) {
     return defaultData;
 }
 
+function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+window.escapeHtml = escapeHtml;
+
 window.openInOutlook = function(to, subject, body) {
     const cleanTo = (to || "").trim();
     const encodedSubject = encodeURIComponent(subject || "");
-    // Zorg dat regeleindes correct worden gecodeerd voor Outlook Desktop client
     const formattedBody = (body || "").replace(/\r?\n/g, '\r\n');
     const encodedBody = encodeURIComponent(formattedBody);
 
@@ -64,8 +74,9 @@ window.detecteerKistNaam = function(titel, beschrijving) {
     if (text.includes('dash')) return 'Dash & Dot Robot';
     if (text.includes('cue')) return 'Cue Robot';
     if (text.includes('drone')) return 'Drones';
+    if (text.includes('beaverbot')) return 'Beaverbot';
     if (text.includes('duplo')) return 'DUPLO Coding Express';
-    if (text.includes('easiscope') || text.includes('microscoop')) return 'Easi-Scope Microscoop';
+    if (text.includes('easiscope') || text.includes('easi scope') || text.includes('easi-scope') || text.includes('microscoop')) return 'Easi-Scope Microscoop';
     if (text.includes('infento pro')) return 'Infento Pro Kit';
     if (text.includes('infento')) return 'Infento Talent Kit';
     if (text.includes('intelino') || text.includes('trein')) return 'Intelino Slimme Trein';
@@ -548,15 +559,100 @@ window.getPrimaireDgDoelVoorIdee = function(idee) {
 };
 
 const defaultWonderwijsPeriodes = [
-    { id: 1, naam: "Periode 1 schooljaar 2026/2027", start: "2026-08-31", eind: "2026-09-20" },
-    { id: 2, naam: "Periode 2 schooljaar 2026/2027", start: "2026-09-21", eind: "2026-11-01" },
-    { id: 3, naam: "Periode 3 schooljaar 2026/2027", start: "2026-11-02", eind: "2026-12-18" },
-    { id: 4, naam: "Periode 4 schooljaar 2026/2027", start: "2027-01-04", eind: "2027-02-12" },
-    { id: 5, naam: "Periode 5 schooljaar 2026/2027", start: "2027-02-15", eind: "2027-03-26" },
-    { id: 6, naam: "Periode 6 schooljaar 2026/2027", start: "2027-03-29", eind: "2027-05-07" },
-    { id: 7, naam: "Periode 7 schooljaar 2026/2027", start: "2027-05-10", eind: "2027-06-18" },
-    { id: 8, naam: "Periode 8 schooljaar 2026/2027", start: "2027-06-21", eind: "2027-07-16" }
+    { id: 1, naam: "Periode 1 schooljaar 2026/2027", start: "2026-08-24", eind: "2026-10-02" },
+    { id: 2, naam: "Periode 2 schooljaar 2026/2027", start: "2026-10-05", eind: "2026-11-13" },
+    { id: 3, naam: "Periode 3 schooljaar 2026/2027", start: "2026-11-16", eind: "2026-12-18" },
+    { id: 4, naam: "Periode 4 schooljaar 2026/2027", start: "2026-12-21", eind: "2027-02-05" },
+    { id: 5, naam: "Periode 5 schooljaar 2026/2027", start: "2027-02-08", eind: "2027-03-26" },
+    { id: 6, naam: "Periode 6 schooljaar 2026/2027", start: "2027-03-29", eind: "2027-05-14" },
+    { id: 7, naam: "Periode 7 schooljaar 2026/2027", start: "2027-05-17", eind: "2027-07-02" },
+    { id: 8, naam: "Periode 8 schooljaar 2026/2027", start: "2027-07-05", eind: "2027-07-16" }
 ];
+
+window.getPeriodeNummer = function(p) {
+    if (!p) return null;
+    const rawId = p.id != null ? String(p.id).trim() : '';
+    if (/^[1-8]$/.test(rawId)) return parseInt(rawId, 10);
+    const naam = p.naam != null ? String(p.naam) : '';
+    const m = naam.match(/periode\s*(\d+)/i);
+    if (m) {
+        const n = parseInt(m[1], 10);
+        if (n >= 1 && n <= 8) return n;
+    }
+    return null;
+};
+
+window.deduplicatePeriodes = function(lijst) {
+    if (!Array.isArray(lijst)) return [];
+    const gezieneNummers = new Set();
+    const gezieneNamen = new Set();
+    const uniek = [];
+
+    // Filter eerst expliciet verwijderde periodes
+    const vPeriodes = (typeof verwijderdePeriodes !== 'undefined' && Array.isArray(verwijderdePeriodes)) ? verwijderdePeriodes : [];
+    const gefilterd = lijst.filter(p => p && !vPeriodes.includes(String(p.id)) && (!p._docId || !vPeriodes.includes(p._docId)));
+
+    for (const p of gefilterd) {
+        const pNum = window.getPeriodeNummer(p);
+        if (pNum !== null) {
+            if (gezieneNummers.has(pNum)) {
+                continue; // Dubbele periode overslaan
+            }
+            gezieneNummers.add(pNum);
+            const refDefault = defaultWonderwijsPeriodes.find(dp => dp.id === pNum);
+            uniek.push({
+                ...p,
+                id: pNum,
+                naam: p.naam && p.naam.trim() ? p.naam.trim() : `Periode ${pNum} schooljaar 2026/2027`,
+                start: p.start || (refDefault ? refDefault.start : ''),
+                eind: p.eind || (refDefault ? refDefault.eind : '')
+            });
+        } else {
+            const schoneNaam = (p.naam || '').trim().toLowerCase();
+            const sleutel = schoneNaam || String(p.id);
+            if (gezieneNamen.has(sleutel)) continue;
+            gezieneNamen.add(sleutel);
+            uniek.push(p);
+        }
+    }
+
+    // Zorg dat de officiële 8 Wonderwijs periodes altijd bestaan tenzij expliciet verwijderd
+    defaultWonderwijsPeriodes.forEach(dp => {
+        if (vPeriodes.includes(String(dp.id))) return;
+        const bestaatAl = uniek.some(p => window.getPeriodeNummer(p) === dp.id);
+        if (!bestaatAl) {
+            uniek.push({ ...dp });
+        }
+    });
+
+    // Sorteer altijd canoniek chronologisch: 1 t/m 8
+    uniek.sort((a, b) => {
+        const numA = window.getPeriodeNummer(a) || 999;
+        const numB = window.getPeriodeNummer(b) || 999;
+        if (numA !== numB) return numA - numB;
+        return (parseInt(a.id, 10) || 0) - (parseInt(b.id, 10) || 0);
+    });
+
+    return uniek;
+};
+
+
+window.formatteerDatumNL = function(datumStr) {
+    if (!datumStr) return '-';
+    if (/^\d{2}-\d{2}-\d{4}$/.test(datumStr)) return datumStr;
+    const delen = String(datumStr).split('T')[0].split('-');
+    if (delen.length === 3 && delen[0].length === 4) {
+        return `${delen[2]}-${delen[1]}-${delen[0]}`;
+    }
+    const d = new Date(datumStr);
+    if (!isNaN(d.getTime())) {
+        const dag = String(d.getDate()).padStart(2, '0');
+        const mnd = String(d.getMonth() + 1).padStart(2, '0');
+        const jr = d.getFullYear();
+        return `${dag}-${mnd}-${jr}`;
+    }
+    return datumStr;
+};
 
 const defaultWonderwijsScholen = [
     { id: 1, naam: "Binnenstebuiten" },
@@ -574,9 +670,10 @@ const defaultWonderwijsScholen = [
     { id: 13, naam: "Kameleon" },
     { id: 14, naam: "Abacus" },
     { id: 15, naam: "Tichelaar" },
-    { id: 16, naam: "(ver)Wonderlab" }
+    { id: 16, naam: "(ver)Wonderlab" },
+    { id: 17, naam: "Sunte Werfert" },
+    { id: 18, naam: "Okkernoot" }
 ];
-
 
 window.vindPeriode = function(r) {
     if (!r) return { id: 0, naam: "Onbekende periode", start: "", eind: "" };
@@ -622,26 +719,97 @@ window.vindPeriode = function(r) {
     return { id: 0, naam: "Periode schooljaar 2026/2027", start: "", eind: "" };
 };
 
-let periodes = safeGetLocal('ww_periodes_v11', defaultWonderwijsPeriodes);
-defaultWonderwijsPeriodes.forEach(dp => {
-    let existing = periodes.find(p => p.id == dp.id || String(p.id) === String(dp.id) || (p.naam && p.naam.trim().toLowerCase() === dp.naam.trim().toLowerCase()));
-    if (!existing) {
-        periodes.push(dp);
-    } else {
-        if (!existing.id) existing.id = dp.id;
-        if (!existing.naam || existing.naam === 'Naamloze Periode') existing.naam = dp.naam;
-        if (!existing.start) existing.start = dp.start;
-        if (!existing.eind) existing.eind = dp.eind;
-    }
-});
-periodes.sort((a,b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0));
+let verwijderdePeriodes = safeGetLocal('ww_verwijderde_periodes_v1', []);
+let rawLoadedPeriodes = safeGetLocal('ww_periodes_v11', defaultWonderwijsPeriodes);
+let periodes = window.deduplicatePeriodes(rawLoadedPeriodes);
 
 let scholen = safeGetLocal('ww_scholen_v1', defaultWonderwijsScholen);
 defaultWonderwijsScholen.forEach(ds => {
     if (!scholen.some(s => s.naam.toLowerCase() === ds.naam.toLowerCase())) scholen.push(ds);
 });
 
+let verwijderdeReserveringen = safeGetLocal('ww_verwijderde_reserveringen_v1', ['5014']);
+if (!verwijderdeReserveringen.includes('5014')) verwijderdeReserveringen.push('5014');
 let reserveringen = safeGetLocal('ww_reserveringen_v11', []);
+reserveringen = reserveringen.filter(r => {
+    if (!r) return false;
+    const idStr = String(r.id);
+    if (verwijderdeReserveringen.includes(idStr)) return false;
+    if (r._docId && verwijderdeReserveringen.includes(r._docId)) return false;
+    if (idStr === '5014') return false;
+    if (r.leerkracht === 'Test' && r.aanvragerEmail === 'JHendriks@wonderwijs.nl') return false;
+    return true;
+});
+
+window.cleanKistNaam = function(s) {
+    if (!s) return '';
+    return s.toLowerCase()
+        .replace(/\(.*?\)/g, '')
+        .replace(/groepsset/gi, '')
+        .replace(/education/gi, '')
+        .replace(/&/g, '')
+        .replace(/dot/gi, '')
+        .replace(/robot/gi, '')
+        .replace(/[^a-z0-9]/g, '')
+        .trim();
+};
+
+window.getKistNumber = function(name) {
+    if (!name) return null;
+    const m = name.match(/(?:set|nr\.?|pakket|groot|klein|\b)\s*([0-9]+|[a-b])(?:\b|\))/i);
+    return m ? m[1].toLowerCase() : null;
+};
+
+window.isZelfdeKist = function(kistA, kistB, kistIdA, kistIdB) {
+    if (kistB && typeof kistB === 'object') {
+        if (kistIdA && kistB.id && String(kistIdA) === String(kistB.id)) return true;
+        kistB = kistB.naam || kistB.titel || '';
+    }
+    if (kistA && typeof kistA === 'object') {
+        if (kistA.id && kistIdB && String(kistA.id) === String(kistIdB)) return true;
+        kistA = kistA.naam || kistA.titel || '';
+    }
+
+    if (kistIdA && kistIdB && String(kistIdA) === String(kistIdB)) return true;
+    if (!kistA || !kistB) return false;
+
+    // Vergelijk exact (case-insensitive en genormaliseerde spaties), zodat varianten
+    // zoals "Intelino groepsset" vs "Intelino groepsset (4 items)" of
+    // "Infento Talent Kit" vs "Infento: discovery set (groepsset)" strikt gescheiden blijven.
+    const normA = kistA.toLowerCase().replace(/\s+/g, ' ').trim();
+    const normB = kistB.toLowerCase().replace(/\s+/g, ' ').trim();
+    return normA === normB;
+};
+
+window.isKistGereserveerdInPeriode = function(kistNaam, periodeId, kistId) {
+    if (!kistNaam && !kistId) return false;
+    const targetPId = parseInt(periodeId);
+    if (isNaN(targetPId)) return false;
+
+    if (typeof reserveringen === 'undefined' || !Array.isArray(reserveringen)) return false;
+    const bezettingLijst = Array.isArray(window.publiekeBezetting) ? window.publiekeBezetting : [];
+    const bronLijst = [...reserveringen, ...bezettingLijst];
+
+    return bronLijst.some(r => {
+        if (!r || r.status === 'Afgewezen') return false;
+
+        let matchPeriode = false;
+        if (r.periodeId && parseInt(r.periodeId) === targetPId) {
+            matchPeriode = true;
+        } else if (typeof window.vindPeriode === 'function') {
+            const pObj = window.vindPeriode(r);
+            if (pObj && parseInt(pObj.id) === targetPId) matchPeriode = true;
+        }
+        if (!matchPeriode) {
+            const pStr = (r.periodeNaam || r.periode || '').toString();
+            const m = pStr.match(/Periode\s*(\d+)/i);
+            if (m && parseInt(m[1]) === targetPId) matchPeriode = true;
+        }
+        if (!matchPeriode) return false;
+
+        return window.isZelfdeKist(r.kist, kistNaam, r.kistId, kistId);
+    });
+};
 let beheerdersLijst = safeGetLocal('ww_beheerders_v1', []); 
 let mijnFavorieten = safeGetLocal('ww_favorieten_v1', []); 
 let meldingen = safeGetLocal('ww_meldingen_v1', []); 
@@ -733,7 +901,1245 @@ Afzender: verwonderlab@wonderwijs.nl`
 let emailTemplates = safeGetLocal('ww_email_templates_v1', defaultEmailTemplates);
 if (!emailTemplates.goedkeuring) emailTemplates.goedkeuring = defaultEmailTemplates.goedkeuring;
 
+// Saniteer verwijderde materialen: UITSLUITEND echte IDs bewaren (nooit titels/namen)
+let rawVerwijderdeMaterialen = safeGetLocal('ww_verwijderde_materialen_v1', []);
+let verwijderdeMaterialen = (Array.isArray(rawVerwijderdeMaterialen) ? rawVerwijderdeMaterialen : [])
+    .map(s => String(s).trim())
+    .filter(s => /^\d+$/.test(s) || (/^[a-zA-Z0-9_-]{12,40}$/.test(s) && !s.includes(' ')));
+localStorage.setItem('ww_verwijderde_materialen_v1', JSON.stringify(verwijderdeMaterialen));
+
 let leskisten = safeGetLocal('ww_leskisten_v15', []);
+leskisten = leskisten.filter(k => k && !verwijderdeMaterialen.includes(String(k.id)) && (!k._docId || !verwijderdeMaterialen.includes(k._docId)));
+
+// ==========================================
+// MENU ZICHTBAARHEID CONFIGURATIE (VOOR MEDEWERKERS)
+// ==========================================
+const defaultMenuConfig = {
+    "/": { id: "/", naam: "Dashboard", icoon: "📊", zichtbaar: true, vergrendeld: true, beschrijving: "Startpagina met overzicht, agenda en statistieken." },
+    "/reserveren": { id: "/reserveren", naam: "Leskisten & reserveren", icoon: "📦", zichtbaar: true, vergrendeld: false, beschrijving: "Uitleensysteem voor alle leskisten en apparatuur." },
+    "/elearning": { id: "/elearning", naam: "E-Learning", icoon: "🎓", zichtbaar: true, vergrendeld: false, beschrijving: "Interactieve cursussen en microlearnings voor leerkrachten." },
+    "/leerlijnen": { id: "/leerlijnen", naam: "Leerlijn digitale geletterdheid", icoon: "🧭", zichtbaar: true, vergrendeld: false, beschrijving: "Doelen en doorlopende leerlijn groep 1 t/m 8." },
+    "/handreiking": { id: "/handreiking", naam: "Handreiking digitale geletterdheid", icoon: "📖", zichtbaar: true, vergrendeld: false, beschrijving: "PDF-viewer en didactische handleiding." },
+    "/lesideeen": { id: "/lesideeen", naam: "Lesideeën & inspiratie", icoon: "💡", zichtbaar: true, vergrendeld: false, beschrijving: "Kant-en-klare lesbrieven en inspiratie voor in de klas." }
+};
+
+let rawMenu = safeGetLocal('ww_menu_config_v1', null);
+let menuConfig = { ...defaultMenuConfig };
+if (rawMenu && typeof rawMenu === 'object') {
+    if (rawMenu.configJson) {
+        try { rawMenu = JSON.parse(rawMenu.configJson); } catch(e) {}
+    } else if (Array.isArray(rawMenu.items)) {
+        const temp = {};
+        rawMenu.items.forEach(it => { if (it && it.id) temp[it.id] = it; });
+        rawMenu = temp;
+    }
+    Object.keys(menuConfig).forEach(k => {
+        if (rawMenu[k] && typeof rawMenu[k].zichtbaar === 'boolean') {
+            menuConfig[k].zichtbaar = rawMenu[k].zichtbaar;
+        }
+    });
+}
+
+function getHuidigeGebruikerId() {
+    const email = (localStorage.getItem('ww_huidige_email') || '').toLowerCase().trim();
+    return email ? email.replace(/[@.]/g, '_') : 'gastdocent';
+}
+
+function laadGebruikerElearningProgress() {
+    const uid = getHuidigeGebruikerId();
+    const userSpecific = safeGetLocal('ww_elearning_progress_' + uid, null);
+    if (userSpecific && typeof userSpecific === 'object') {
+        return userSpecific;
+    }
+    const globalV1 = safeGetLocal('ww_elearning_progress_v1', null);
+    if (globalV1 && typeof globalV1 === 'object') {
+        return globalV1;
+    }
+    return {};
+}
+
+function slaGebruikerElearningProgressOp(progress) {
+    elearningProgress = progress || {};
+    const uid = getHuidigeGebruikerId();
+    localStorage.setItem('ww_elearning_progress_' + uid, JSON.stringify(elearningProgress));
+    localStorage.setItem('ww_elearning_progress_v1', JSON.stringify(elearningProgress));
+}
+
+let elearningProgress = laadGebruikerElearningProgress();
+
+// ==========================================
+// E-LEARNING STANDAARD DATA & OPSLAG
+// ==========================================
+const defaultElearningCursussen = [
+    {
+        id: 101,
+        titel: "Canva voor Onderwijs: Essentiële zaken voor leerkrachten",
+        categorie: "Creatieve Tools",
+        niveau: "Leerkrachten PO • Beginner",
+        duur: "64 minuten",
+        auteur: "Verwonderlab",
+        thumbnail: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Canva_icon_2021.svg/600px-Canva_icon_2021.svg.png",
+        videoUrl: "https://www.youtube.com/watch?v=kY3B11w_x9g",
+        omschrijving: "Leer de essentiële Canva-tools kennen om boeiende lesmaterialen, lesplannen en activiteiten te creëren. Gebruik AI-gestuurde tools om tijd te besparen, de voortgang bij te houden en zinvolle feedback te geven.",
+        keySkills: ["Leerlingenondersteuning", "Samenwerken in de klas", "Didactiek & lesontwerp", "Canva voor Onderwijs", "Klasbeheer", "Digitale werkbladen"],
+        certificaatTitel: "Certified Legend • Canva Basiscursus Onderwijs",
+        zichtbaar: true,
+        lessen: [
+            {
+                id: "les_1",
+                nummer: 1,
+                icoon: "👋",
+                titel: "Welkom bij de basisbenodigdheden voor leerkrachten",
+                beschrijving: "Welkom bij de basiscursus voor leerkrachten. Deze cursus rust je uit met alle essentiële vaardigheden om boeiend en interactief onderwijs te verzorgen met Canva.",
+                activiteiten: [
+                    {
+                        id: "act_101_1_1",
+                        titel: "Welkom bij de basisbenodigdheden voor leerkrachten",
+                        type: "video",
+                        typeLabel: "Video",
+                        duur: "4 min",
+                        videoUrl: "https://www.youtube.com/watch?v=kY3B11w_x9g",
+                        inhoudHtml: `
+                            <h3>Welkom bij de officiële Wonderwijs Canva cursus!</h3>
+                            <p>In deze introductievideo ontdek je hoe Canva voor Onderwijs gratis beschikbaar is voor alle Wonderwijs leerkrachten en hoe je binnen enkele minuten aan de slag kunt.</p>
+                            <h4>Wat we in deze cursus gaan behandelen:</h4>
+                            <ul>
+                                <li>Navigatie en de opbouw van de Canva onderwijsomgeving</li>
+                                <li>Het inrichten en beheren van jouw klaslokaal (Classroom)</li>
+                                <li>Bestaande lesmaterialen en sjablonen aanpassen</li>
+                                <li>Interactieve lessen geven en werk van leerlingen beoordelen</li>
+                            </ul>
+                            <div class="lesson-callout">
+                                <strong>💡 Wonderwijs Tip:</strong> Iedere leerkracht binnen stichting Wonderwijs heeft automatisch recht op een premium Canva for Education licentie via het schoolaccount.
+                            </div>
+                        `
+                    }
+                ]
+            },
+            {
+                id: "les_2",
+                nummer: 2,
+                icoon: "🪐",
+                titel: "Navigeren op je Canva Education – Homepagina",
+                beschrijving: "Maak kennis met de belangrijkste onderdelen van Canva Education en ontdek waar je je lessen, projecten, bronnen en tools voor het maken van content kunt vinden.",
+                activiteiten: [
+                    {
+                        id: "act_101_2_1",
+                        titel: "Navigeren op je Canva Education – Homepagina",
+                        type: "guide",
+                        typeLabel: "Gids",
+                        duur: "4 min",
+                        niveau: "Beginner",
+                        ondertitel: "Maak kennis met de belangrijkste onderdelen van Canva Education en ontdek waar je je lessen, projecten, bronnen en tools voor het maken van content kunt vinden.",
+                        leerdoelen: [
+                            "Navigeren op de homepagina",
+                            "Cursussen",
+                            "projecten en hulpmiddelen vinden en een nieuw ontwerp starten"
+                        ],
+                        inhoudHtml: `
+                            <p>Welkom op je Canva Education-homepage, het startpunt voor het vinden van lesmateriaal, het beheren van je klassen, het maken van lessen en activiteiten en het bekijken van het werk van je leerlingen.</p>
+                            <p>Gebruik deze handleiding om de belangrijkste onderdelen van Canva Education te leren kennen en vol vertrouwen te beginnen met plannen, creëren en lesgeven vanuit één centrale plek.</p>
+
+                            <h3>Log in bij Canva Education</h3>
+                            <p>Log in met het account dat is gekoppeld aan je school of het Canva Education-team. Zo heb je toegang tot je lessen, lesmateriaal en functies die specifiek voor het onderwijs zijn ontwikkeld.</p>
+                            <div class="canva-guide-img-container">
+                                <img src="img/canva/canva_login.png" alt="Log in bij Canva Education" onclick="window.openImageLightbox(this.src, 'Log in bij Canva Education')" loading="lazy">
+                                <div class="canva-guide-img-caption"><span>🔑</span> Inloggen met je Wonderwijs Microsoft-schoolaccount</div>
+                            </div>
+
+                            <h3>Starten vanaf de startpagina</h3>
+                            <p>De startpagina biedt je verschillende handige manieren om te beginnen met ontwerpen.</p>
+                            <p>Kies uit populaire lessjablonen om direct te starten, of kies <strong>Maken</strong> om meer formaten te verkennen.</p>
+                            <p>Gebruik de zoekbalk om te zoeken naar een sjabloon, lesidee, vakgebied of digitaal hulpmiddel.</p>
+                            <p>Klik altijd op <strong>Home</strong> wanneer je een nieuw project wilt starten of terug wilt naar het hoofdmenu.</p>
+                            <div class="canva-guide-img-container">
+                                <img src="img/canva/canva_homepage.png" alt="Starten vanaf de startpagina" onclick="window.openImageLightbox(this.src, 'Starten vanaf de startpagina')" loading="lazy">
+                                <div class="canva-guide-img-caption"><span>🏠</span> Startpagina: 'What will you teach today?' zoekbalk en ontwerpcategorieën</div>
+                            </div>
+
+                            <h3>Toegang tot je klassen</h3>
+                            <p>Schakel via het menu linksboven eenvoudig tussen je verschillende klassen of leerlinggroepen. Zo houd je opdrachten en projecten netjes gescheiden per groep.</p>
+
+                            <h3>Je werk vinden in Projecten</h3>
+                            <p>In <strong>Projecten</strong> vind en organiseer je alle inhoud die je hebt gemaakt of geüpload naar Canva.</p>
+                            <p>Gebruik Projecten voor:</p>
+                            <ul>
+                                <li>Je recente ontwerpen</li>
+                                <li>Ontwerpen die met jou zijn gedeeld door collega's</li>
+                                <li>Geüploade afbeeldingen, video's en documenten</li>
+                                <li>Klassen- en teamcontent</li>
+                                <li>Mappen die je hebt aangemaakt</li>
+                            </ul>
+                            <div class="canva-guide-img-container">
+                                <img src="img/canva/canva_projects.png" alt="Je werk vinden in Projecten" onclick="window.openImageLightbox(this.src, 'Je werk vinden in Projecten')" loading="lazy">
+                                <div class="canva-guide-img-caption"><span>📁</span> Projecten: mappen, gedeelde documenten en recente ontwerpen</div>
+                            </div>
+
+                            <h3>Lesmaterialen en leermiddelen zoeken</h3>
+                            <p>Doorzoek duizenden educatieve sjablonen die speciaal zijn ontworpen voor het basisonderwijs. Filter op groep, vak of thema.</p>
+
+                            <h3>Meer leermiddelen en bronnen ontdekken</h3>
+                            <p>Ontdek lespakketten, interactieve digibordlessen en multimediakits die gedeeld zijn door collega-leerkrachten.</p>
+
+                            <h3>Je account beheren en hulp krijgen</h3>
+                            <p>Beheer je schoolinstellingen, werk samen met collega's en bekijk instructievideo's wanneer je inspiratie nodig hebt.</p>
+                        `
+                    },
+                    {
+                        id: "act_101_2_2",
+                        titel: "Canva Startpagina Videorondleiding",
+                        type: "video",
+                        typeLabel: "Video",
+                        duur: "6 min",
+                        videoUrl: "https://www.youtube.com/watch?v=sQC9zB_e23I",
+                        inhoudHtml: `
+                            <p>Bekijk in deze video een heldere demonstratie van alle knoppen en functies op de Canva Education startpagina.</p>
+                            <div class="lesson-callout">
+                                <strong>💡 Wonderwijs Aanrader:</strong> Maak direct een mapje aan voor je eigen jaargroep of bouw!
+                            </div>
+                        `
+                    }
+                ]
+            },
+            {
+                id: "les_3",
+                nummer: 3,
+                icoon: "🧩",
+                titel: "Je klaslokaal inrichten en beheren",
+                beschrijving: "Maak en beheer klassen, nodig leerlingen uit en houd alle opdrachten en activiteiten op één overzichtelijke plek bij.",
+                activiteiten: [
+                    {
+                        id: "act_101_3_1",
+                        titel: "Je klaslokaal inrichten en beheren",
+                        type: "guide",
+                        typeLabel: "Gids",
+                        duur: "8 min",
+                        inhoudHtml: `
+                            <h3>Jouw digitale klaslokaal inrichten</h3>
+                            <p>In Canva Classroom kun je opdrachten klaarzetten voor leerlingen, samenwerkingsprojecten starten en in realtime meekijken terwijl leerlingen ontwerpen.</p>
+                            <h4>1. Klas aanmaken</h4>
+                            <p>Ga naar je accountinstellingen (rechtsboven bij je profiel) en klik op <strong>Facturering en teams</strong> of <strong>Klasbeheer</strong>. Klik op <em>Nieuwe klas maken</em>.</p>
+                            <h4>2. Leerlingen uitnodigen</h4>
+                            <p>Je kunt leerlingen uitnodigen via:</p>
+                            <ul>
+                                <li><strong>Unieke uitnodigingslink:</strong> Kopieer de link en zet deze in Microsoft Teams of de schoolsite.</li>
+                                <li><strong>Klassencode:</strong> Leerlingen voeren op canva.com/join een 6-cijferige code in.</li>
+                                <li><strong>Google Classroom / Microsoft School Data Sync:</strong> Direct met één klik alle leerlingen importeren.</li>
+                            </ul>
+                            <h4>3. Rechten instellen</h4>
+                            <p>Zorg dat leerlingen ingesteld staan als <em>Leerling</em>. Hierdoor kunnen ze alleen ontwerpen binnen jouw klasomgeving en geen openbare links publiceren buiten de stichting.</p>
+                        `
+                    },
+                    {
+                        id: "act_101_3_2",
+                        titel: "Handige Canva Tips: Een klas aanmaken",
+                        type: "cheatsheet",
+                        typeLabel: "Spiekbrief",
+                        duur: "3 min",
+                        inhoudHtml: `
+                            <h3>Snelle Naslagkaart: Klasbeheer Do's &amp; Don'ts</h3>
+                            <ul>
+                                <li>✅ <strong>Wel doen:</strong> Maak voor ieder schooljaar een nieuwe klas aan (bijv. <em>Wonderwijs 2026 - Groep 6B</em>).</li>
+                                <li>✅ <strong>Wel doen:</strong> Zet de sjabloonvergrendeling aan als je wilt dat leerlingen alleen tekst invullen en niet per ongeluk de kaders of layout verschuiven.</li>
+                                <li>❌ <strong>Niet doen:</strong> Leerlingen met privé-e-mailadressen toevoegen. Gebruik altijd het officiële schoolaccount.</li>
+                                <li>💡 <strong>Pro-tip:</strong> Gebruik de functie <em>Klassensjabloon publiceren</em>. Leerlingen krijgen dan automatisch een eigen kopie in hun dashboard zonder elkaars werk te overschrijven.</li>
+                            </ul>
+                        `
+                    }
+                ]
+            },
+            {
+                id: "les_4",
+                nummer: 4,
+                icoon: "💡",
+                titel: "Lesmateriaal zoeken, maken en aanpassen",
+                beschrijving: "Ontdek hoe je bestaande lesbrieven en werkbladen vindt, aanpast aan jouw thema en hoogwaardig afdrukt.",
+                activiteiten: [
+                    {
+                        id: "act_101_4_1",
+                        titel: "Lessjablonen en werkbladen op maat maken",
+                        type: "guide",
+                        typeLabel: "Gids",
+                        duur: "7 min",
+                        inhoudHtml: `
+                            <h3>Van standaard sjabloon naar jouw eigen lesdoel</h3>
+                            <p>Canva heeft tienduizenden kant-en-klare educatieve templates: van tafelsommen en klokkijken tot geschiedenistijdlijnen en dagritmekaarten.</p>
+                            <h4>Stappen voor snelle aanpassing:</h4>
+                            <ol>
+                                <li>Typ in de zoekbalk op de startpagina: <em>werkblad groep 4 spelling</em> of <em>mindmap geschiedenis</em>.</li>
+                                <li>Filter aan de linkerkant op <strong>Taal: Nederlands</strong> en <strong>Onderwijsniveau</strong>.</li>
+                                <li>Klik op <em>Dit sjabloon aanpassen</em>.</li>
+                                <li>Vervang de voorbeeldwoorden met de woorden uit jouw huidige taalmethode (bijv. Staal of Taalactief).</li>
+                                <li>Klik rechtsboven op <strong>Delen &gt; Downloaden &gt; PDF - Afdrukken</strong> voor een haarscherpe afdruk op de schoolprinter.</li>
+                            </ol>
+                        `
+                    },
+                    {
+                        id: "act_101_4_2",
+                        titel: "Bibliotheek van sjablonen & exporteeropties",
+                        type: "cheatsheet",
+                        typeLabel: "Spiekbrief",
+                        duur: "4 min",
+                        inhoudHtml: `
+                            <h3>Beste exportinstellingen voor schoolgebruik</h3>
+                            <ul>
+                                <li>📄 <strong>PDF - Afdrukken (300 DPI):</strong> Voor werkbladen, toetsen en kleurplaten. Vink <em>Crop marks and bleed</em> aan voor professioneel drukwerk.</li>
+                                <li>🖼️ <strong>PNG (Hoge kwaliteit):</strong> Voor afbeeldingen op het digibord of in de ouder-app (Social Schools/Parro).</li>
+                                <li>📽️ <strong>MP4-video:</strong> Voor animaties of bewegende instructiefilmpjes met muziek.</li>
+                            </ul>
+                        `
+                    }
+                ]
+            },
+            {
+                id: "les_5",
+                nummer: 5,
+                icoon: "👾",
+                titel: "Lessen en interactieve opdrachten geven",
+                beschrijving: "Presenteer je lessen direct in Canva of deel interactieve taken met je leerlingen op hun Chromebooks of iPads.",
+                activiteiten: [
+                    {
+                        id: "act_101_5_1",
+                        titel: "Live Presenteren & Interactieve Digibord Tools",
+                        type: "video",
+                        typeLabel: "Video",
+                        duur: "5 min",
+                        videoUrl: "https://www.youtube.com/watch?v=kY3B11w_x9g",
+                        inhoudHtml: `
+                            <h3>Interactief lesgeven vanaf het digibord</h3>
+                            <p>Druk tijdens het presenteren op de volgende magische sneltoetsen op je toetsenbord om de klas te verrassen:</p>
+                            <ul>
+                                <li>Druk op <strong>C</strong> voor confetti 🎉</li>
+                                <li>Druk op <strong>D</strong> voor een tromgeroffel 🥁</li>
+                                <li>Druk op <strong>O</strong> voor zwevende zeepbellen 🫧</li>
+                                <li>Druk op <strong>Q</strong> voor stilte (een zacht 'shhh' animatie) 🤫</li>
+                                <li>Typ een cijfer (bijv. <strong>3</strong>) voor een automatische timer van 3 minuten! ⏱️</li>
+                            </ul>
+                        `
+                    }
+                ]
+            },
+            {
+                id: "les_6",
+                nummer: 6,
+                icoon: "😊",
+                titel: "Werk van leerlingen nakijken en feedback geven",
+                beschrijving: "Beoordeel ingeleverd leerlingwerk en motiveer leerlingen met persoonlijke opmerkingen en compliment-stickers.",
+                activiteiten: [
+                    {
+                        id: "act_101_6_1",
+                        titel: "Feedback geven & leerlingwerk beoordelen",
+                        type: "guide",
+                        typeLabel: "Gids",
+                        duur: "6 min",
+                        inhoudHtml: `
+                            <h3>Positieve en constructieve feedback in Canva</h3>
+                            <p>Als leerlingen een opdracht inleveren in Canva Classroom, zie je in één oogopslag wie klaar is en wie nog bezig is.</p>
+                            <h4>Feedback geven in 3 stappen:</h4>
+                            <ol>
+                                <li>Selecteer een element of tekst in het werk van de leerling.</li>
+                                <li>Klik op het tekstwolk-icoontje (<em>Opmerking toevoegen</em>).</li>
+                                <li>Typ je feedback en voeg eventueel een motiverende sticker toe uit de elementenbibliotheek (zoek op <em>Compliment sticker</em> of <em>Great job</em>).</li>
+                            </ol>
+                            <p>De leerling krijgt direct een notificatie en kan reageren of de verbetering doorvoeren!</p>
+                        `
+                    }
+                ]
+            },
+            {
+                id: "les_7",
+                nummer: 7,
+                icoon: "🎉",
+                titel: "Gefeliciteerd met het afronden van Teacher Essentials!",
+                beschrijving: "Je hebt alle modules met succes doorlopen. Behaal nu je officiële Wonderwijs certificaat.",
+                activiteiten: [
+                    {
+                        id: "act_101_7_1",
+                        titel: "Eindreflectie & Certificaat genereren",
+                        type: "opdracht",
+                        typeLabel: "Opdracht",
+                        duur: "5 min",
+                        inhoudHtml: `
+                            <h3>Gefeliciteerd met het afronden van de cursus! 🎓</h3>
+                            <p>Je beheerst nu alle basisvaardigheden van Canva voor Onderwijs. Vink onderstaande vaardigheden af die je hebt uitgeprobeerd:</p>
+                            <ul>
+                                <li>☑️ Ik heb ingelogd op Canva met mijn schoolaccount</li>
+                                <li>☑️ Ik weet hoe ik mappen aanmaak en deel met collega's</li>
+                                <li>☑️ Ik kan een bestaand werkbladsjabloon aanpassen en printen</li>
+                                <li>☑️ Ik ken de magische sneltoetsen voor het digibord (zoals timers en confetti)</li>
+                            </ul>
+                            <div class="lesson-callout">
+                                <strong>🏆 Klaar voor de klas:</strong> Klik rechtsboven op 'Les afronden' om je certificaat te claimen!
+                            </div>
+                        `
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": 201,
+        "titel": "Microsoft 365: Basiscursus (BK01 t/m BK40)",
+        "categorie": "Microsoft 365",
+        "niveau": "Leerlingen & Leerkrachten • Basis",
+        "duur": "42 leskaarten",
+        "auteur": "Verwonderlab",
+        "thumbnail": "img/m365-basis.svg",
+        "videoUrl": "",
+        "omschrijving": "Complete stap-voor-stap leerlijn voor Microsoft 365 Basis: van inloggen en OneDrive tot Word, PowerPoint, Excel, Paint, veilig zoeken en het afsluitende examen.",
+        "keySkills": [
+            "OneDrive",
+            "Word Online",
+            "PowerPoint Online",
+            "Excel Online",
+            "Veilig zoeken",
+            "Microsoft 365"
+        ],
+        "certificaatTitel": "Verwonderlab Certificaat • Microsoft 365 Basiscursus",
+        "zichtbaar": true,
+        "lessen": [
+            {
+                "id": "les_bk_1",
+                "nummer": 1,
+                "icoon": "🔑",
+                "titel": "Inloggen & OneDrive",
+                "beschrijving": "Leer inloggen bij Microsoft 365 en werken met bestanden en mappen in OneDrive.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk01",
+                        "titel": "BK01 • Microsoft - Inloggen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK01 Microsoft - Inloggen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk02",
+                        "titel": "BK02 • OneDrive - Starten vanuit OneDrive",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK02 OneDrive - Starten vanuit OneDrive.pdf"
+                    },
+                    {
+                        "id": "act_201_bk03",
+                        "titel": "BK03 • OneDrive - Werken met de OneDrive",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK03 OneDrive - Werken met de OneDrive.pdf"
+                    },
+                    {
+                        "id": "act_201_bk03b",
+                        "titel": "BK03b • OneDrive - Map delen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK03b OneDrive - Map delen.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_2",
+                "nummer": 2,
+                "icoon": "📝",
+                "titel": "Microsoft Word – De basis",
+                "beschrijving": "Documenten openen, opslaan, typen, tekst bewerken en opmaken in Word Online.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk04",
+                        "titel": "BK04 • Word - Openen en opslaan",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK04 Word - Openen en opslaan.pdf"
+                    },
+                    {
+                        "id": "act_201_bk05",
+                        "titel": "BK05 • Word - Typen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK05 Word - Typen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk06",
+                        "titel": "BK06 • Word - Tekst verwijderen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK06 Word - Tekst verwijderen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk07",
+                        "titel": "BK07 • Word - Vergroten en verkleinen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK07 Word - Vergroten en verkleinen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk08",
+                        "titel": "BK08 • Word - Tekst opmaken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK08 Word - Tekst opmaken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk09",
+                        "titel": "BK09 • Word - Een kopie maken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK09 Word - Een kopie maken.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_3",
+                "nummer": 3,
+                "icoon": "🖼️",
+                "titel": "Microsoft Word – Afbeeldingen & Tabellen",
+                "beschrijving": "Voeg afbeeldingen, tabellen en speciale tekens toe aan je Word-document.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk10",
+                        "titel": "BK10 • Word - Afbeelding invoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK10 Word - Afbeelding invoegen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk11",
+                        "titel": "BK11 • Word - Afbeeldingen opmaken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK11 Word - Afbeeldingen opmaken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk12",
+                        "titel": "BK12 • Word - Tabellen invoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK12 Word - Tabellen invoegen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk13",
+                        "titel": "BK13 • Word - Tabellen opmaken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK13 Word - Tabellen opmaken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk14",
+                        "titel": "BK14 • Word - Speciale tekens",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK14 Word - Speciale tekens.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_4",
+                "nummer": 4,
+                "icoon": "📑",
+                "titel": "Microsoft Word – Structuur & Opmaak",
+                "beschrijving": "Knippen, plakken, opsommingen, uitlijning en paginanummers instellen.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk15",
+                        "titel": "BK15 • Word - Knippen kopiëren plakken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK15 Word - Knippen kopiëren plakken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk16",
+                        "titel": "BK16 • Word - Opsommingstekens en nummering",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK16 Word - Opsommingstekens en nummering.pdf"
+                    },
+                    {
+                        "id": "act_201_bk17",
+                        "titel": "BK17 • Word - Uitlijning en inspringen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK17 Word - Uitlijning en inspringen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk18",
+                        "titel": "BK18 • Word - Ongedaan maken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK18 Word - Ongedaan maken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk19",
+                        "titel": "BK19 • Word - Pagina_s en paginanummers",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK19 Word - Pagina_s en paginanummers.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_5",
+                "nummer": 5,
+                "icoon": "📊",
+                "titel": "Microsoft PowerPoint",
+                "beschrijving": "Presentaties maken, opmaken, animaties en media toevoegen en presenteren.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk20",
+                        "titel": "BK20 • PowerPoint - Openen en opslaan",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK20 PowerPoint - Openen en opslaan.pdf"
+                    },
+                    {
+                        "id": "act_201_bk21",
+                        "titel": "BK21 • PowerPoint - Aan de slag met de tekst",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK21 PowerPoint - Aan de slag met de tekst.pdf"
+                    },
+                    {
+                        "id": "act_201_bk22",
+                        "titel": "BK22 • PowerPoint - Tekst opmaken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK22 PowerPoint - Tekst opmaken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk23",
+                        "titel": "BK23 • PowerPoint - Afbeeldingen invoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK23 PowerPoint - Afbeeldingen invoegen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk24",
+                        "titel": "BK24 • PowerPoint - Animated Gifs",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK24 PowerPoint - Animated Gifs.pdf"
+                    },
+                    {
+                        "id": "act_201_bk25",
+                        "titel": "BK25 • PowerPoint - Video_s invoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK25 PowerPoint - Video_s invoegen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk26",
+                        "titel": "BK26 • PowerPoint - Presenteren",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK26 PowerPoint - Presenteren.pdf"
+                    },
+                    {
+                        "id": "act_201_bk27",
+                        "titel": "BK27 • PowerPoint - Animaties toevoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK27 PowerPoint - Animaties toevoegen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk28",
+                        "titel": "BK28 • PowerPoint - Achtergronden",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK28 PowerPoint - Achtergronden.pdf"
+                    },
+                    {
+                        "id": "act_201_bk29",
+                        "titel": "BK29 • PowerPoint - Thema_s en ontwerpen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK29 PowerPoint - Thema_s en ontwerpen.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_6",
+                "nummer": 6,
+                "icoon": "📈",
+                "titel": "Microsoft Excel",
+                "beschrijving": "De basis van spreadsheets, rekenen met functies, grafieken en sorteren.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk30",
+                        "titel": "BK30 • Excel - De basis",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK30 Excel - De basis.pdf"
+                    },
+                    {
+                        "id": "act_201_bk31",
+                        "titel": "BK31 • Excel - Rekenen en functies",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK31 Excel - Rekenen en functies.pdf"
+                    },
+                    {
+                        "id": "act_201_bk32",
+                        "titel": "BK32 • Excel - Diagrammen en grafieken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK32 Excel - Diagrammen en grafieken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk33",
+                        "titel": "BK33 • Excel - Sorteren en filteren",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK33 Excel - Sorteren en filteren.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_7",
+                "nummer": 7,
+                "icoon": "🌐",
+                "titel": "Paint, Browser, Zoeken & Afdrukken",
+                "beschrijving": "Online tekenen met Paint, veilig zoeken en websites bezoeken en afdrukken.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk34",
+                        "titel": "BK34 • MS Paint - Online tekenen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK34 MS Paint - Online tekenen.pdf"
+                    },
+                    {
+                        "id": "act_201_bk35",
+                        "titel": "BK35 • Google Chrome - Websites bezoeken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK35 Google Chrome - Websites bezoeken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk35b",
+                        "titel": "BK35b • Microsoft Edge - Websites bezoeken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK35b Microsoft Edge - Websites bezoeken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk36",
+                        "titel": "BK36 • Google Chrome - Zoeken met Google",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK36 Google Chrome - Zoeken met Google.pdf"
+                    },
+                    {
+                        "id": "act_201_bk37",
+                        "titel": "BK37 • Google Zoekmachine - Afbeeldingen zoeken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK37 Google Zoekmachine - Afbeeldingen zoeken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk38",
+                        "titel": "BK38 • Google Zoekmachine - Plaatsen zoeken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK38 Google Zoekmachine - Plaatsen zoeken.pdf"
+                    },
+                    {
+                        "id": "act_201_bk39",
+                        "titel": "BK39 • Microsoft - Afdrukken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK39 Microsoft - Afdrukken.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_bk_8",
+                "nummer": 8,
+                "icoon": "🏆",
+                "titel": "Eindexamen & Leerlijnoverzicht",
+                "beschrijving": "Sluit de Basiscursus af met het Microsoft 365 examen en bekijk het volledige overzicht.",
+                "activiteiten": [
+                    {
+                        "id": "act_201_bk40",
+                        "titel": "BK40 • Microsoft - EXAMEN",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - BK40 Microsoft - EXAMEN.pdf"
+                    },
+                    {
+                        "id": "act_201_overzicht",
+                        "titel": "Overzicht Leerlijn Microsoft 365",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "5 min",
+                        "pdfUrl": "Microsoft leerlijn/Overzicht leerlijnen v2025-09.pdf"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": 202,
+        "titel": "Microsoft 365: Pluscursus (PK01 t/m PK35)",
+        "categorie": "Microsoft 365",
+        "niveau": "Leerlingen & Leerkrachten • Verdieping",
+        "duur": "35 leskaarten",
+        "auteur": "Verwonderlab",
+        "thumbnail": "img/m365-plus.svg",
+        "videoUrl": "",
+        "omschrijving": "Verdiepende leerlijn voor Microsoft 365 Plus: Microsoft Teams, quizzen maken met Forms, geavanceerde Word-vaardigheden, Outlook, sneltoetsen en video’s maken met Clipchamp.",
+        "keySkills": [
+            "Microsoft Teams",
+            "Microsoft Forms",
+            "Outlook",
+            "Word Verdieping",
+            "Clipchamp",
+            "Sneltoetsen"
+        ],
+        "certificaatTitel": "Verwonderlab Certificaat • Microsoft 365 Pluscursus",
+        "zichtbaar": true,
+        "lessen": [
+            {
+                "id": "les_pk_1",
+                "nummer": 1,
+                "icoon": "💬",
+                "titel": "Microsoft Teams",
+                "beschrijving": "Samenwerken, berichten, bestanden, Class Notebook, opdrachten en online lessen.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk01",
+                        "titel": "PK01 • Teams - De basis",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK01 Teams - De basis.pdf"
+                    },
+                    {
+                        "id": "act_202_pk02",
+                        "titel": "PK02 • Teams - Gesprekken en berichten",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK02 Teams - Gesprekken en berichten.pdf"
+                    },
+                    {
+                        "id": "act_202_pk03",
+                        "titel": "PK03 • Teams - Bestanden",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK03 Teams - Bestanden.pdf"
+                    },
+                    {
+                        "id": "act_202_pk04",
+                        "titel": "PK04 • Teams - Class Notebook",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK04 Teams - Class Notebook.pdf"
+                    },
+                    {
+                        "id": "act_202_pk05",
+                        "titel": "PK05 • Teams - Opdrachten en cijfers",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK05 Teams - Opdrachten en cijfers.pdf"
+                    },
+                    {
+                        "id": "act_202_pk06",
+                        "titel": "PK06 • Teams - Een online les",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK06 Teams - Een online les.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_pk_2",
+                "nummer": 2,
+                "icoon": "📋",
+                "titel": "Microsoft Forms",
+                "beschrijving": "Maak, ontwerp en deel interactieve quizzen en bekijk de resultaten.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk07",
+                        "titel": "PK07 • Forms - Maak je eigen quiz",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK07 Forms - Maak je eigen quiz.pdf"
+                    },
+                    {
+                        "id": "act_202_pk08",
+                        "titel": "PK08 • Forms - Een quiz opmaken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK08 Forms - Een quiz opmaken.pdf"
+                    },
+                    {
+                        "id": "act_202_pk09",
+                        "titel": "PK09 • Forms - Een quiz uitdelen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK09 Forms - Een quiz uitdelen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk10",
+                        "titel": "PK10 • Forms - De resultaten",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK10 Forms - De resultaten.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_pk_3",
+                "nummer": 3,
+                "icoon": "📘",
+                "titel": "Microsoft Word – Verdieping",
+                "beschrijving": "Werk professioneel met koppen, inhoudsopgave, kop-/voettekst, voetnoten en links.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk11",
+                        "titel": "PK11 • Word - Koppen en kopstijlen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK11 Word - Koppen en kopstijlen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk12",
+                        "titel": "PK12 • Word - Inhoudsopgave",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK12 Word - Inhoudsopgave.pdf"
+                    },
+                    {
+                        "id": "act_202_pk13",
+                        "titel": "PK13 • Word - Kop- en voettekst",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK13 Word - Kop- en voettekst.pdf"
+                    },
+                    {
+                        "id": "act_202_pk14",
+                        "titel": "PK14 • Word - Voetnoten en eindnoten",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK14 Word - Voetnoten en eindnoten.pdf"
+                    },
+                    {
+                        "id": "act_202_pk15",
+                        "titel": "PK15 • Word - Hyperlinks (koppelingen)",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK15 Word - Hyperlinks (koppelingen).pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_pk_4",
+                "nummer": 4,
+                "icoon": "✉️",
+                "titel": "Microsoft Outlook",
+                "beschrijving": "E-mails beheren, versturen, bijlagen toevoegen en werken met de digitale agenda.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk16",
+                        "titel": "PK16 • Outlook - De basis van Postvak IN",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK16 Outlook - De basis van Postvak IN.pdf"
+                    },
+                    {
+                        "id": "act_202_pk17",
+                        "titel": "PK17 • Outlook - Een e-mail versturen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK17 Outlook - Een e-mail versturen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk18",
+                        "titel": "PK18 • Outlook - Beantwoorden, doorsturen en verwijderen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK18 Outlook - Beantwoorden, doorsturen en verwijderen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk19",
+                        "titel": "PK19 • Outlook - Bijlagen toevoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK19 Outlook - Bijlagen toevoegen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk20",
+                        "titel": "PK20 • Outlook - Jouw digitale agenda",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK20 Outlook - Jouw digitale agenda.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_pk_5",
+                "nummer": 5,
+                "icoon": "✍️",
+                "titel": "Microsoft Word – Extra mogelijkheden",
+                "beschrijving": "Sjablonen, afdrukstand, tekeningen, spraakgestuurd typen, spelling en opmerkingen.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk21",
+                        "titel": "PK21 • Microsoft Word - Werken met sjablonen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK21 Microsoft Word - Werken met sjablonen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk22",
+                        "titel": "PK22 • Microsoft Word - Afdrukstand",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK22 Microsoft Word - Afdrukstand.pdf"
+                    },
+                    {
+                        "id": "act_202_pk23",
+                        "titel": "PK23 • Microsoft Word - Tekeningen invoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK23 Microsoft Word - Tekeningen invoegen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk24",
+                        "titel": "PK24 • Microsoft Word - Spraakgestuurd typen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK24 Microsoft Word - Spraakgestuurd typen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk25",
+                        "titel": "PK25 • Microsoft Word - Spellingscontrole",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK25 Microsoft Word - Spellingscontrole.pdf"
+                    },
+                    {
+                        "id": "act_202_pk26",
+                        "titel": "PK26 • Microsoft Word - Opmerkingen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK26 Microsoft Word - Opmerkingen.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_pk_6",
+                "nummer": 6,
+                "icoon": "⚡",
+                "titel": "Slimmer werken in Microsoft 365",
+                "beschrijving": "Versiegeschiedenis, Help-functie, handige sneltoetsen en de kennisquiz.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk27",
+                        "titel": "PK27 • Microsoft 365 - Versiegeschiedenis",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK27 Microsoft 365 - Versiegeschiedenis.pdf"
+                    },
+                    {
+                        "id": "act_202_pk28",
+                        "titel": "PK28 • Microsoft 365 - Hulp van Help",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK28 Microsoft 365 - Hulp van Help.pdf"
+                    },
+                    {
+                        "id": "act_202_pk29",
+                        "titel": "PK29 • Microsoft 365 - Sneller werken met sneltoetsen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK29 Microsoft 365 - Sneller werken met sneltoetsen.pdf"
+                    },
+                    {
+                        "id": "act_202_pk30",
+                        "titel": "PK30 • Microsoft 365 - Kennisquiz",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK30 Microsoft 365 - Kennisquiz.pdf"
+                    }
+                ]
+            },
+            {
+                "id": "les_pk_7",
+                "nummer": 7,
+                "icoon": "🎬",
+                "titel": "Microsoft Clipchamp",
+                "beschrijving": "Video’s en schermopnames maken, bewerken, overgangen en objecten toevoegen.",
+                "activiteiten": [
+                    {
+                        "id": "act_202_pk31",
+                        "titel": "PK31 • Microsoft Clipchamp - Videos opnemen en opslaan",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK31 Microsoft Clipchamp - Videos opnemen en opslaan.pdf"
+                    },
+                    {
+                        "id": "act_202_pk32",
+                        "titel": "PK32 • Microsoft Clipchamp - Schermopnames maken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK32 Microsoft Clipchamp - Schermopnames maken.pdf"
+                    },
+                    {
+                        "id": "act_202_pk33",
+                        "titel": "PK33 • Microsoft Clipchamp - Videos bewerken",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK33 Microsoft Clipchamp - Videos bewerken.pdf"
+                    },
+                    {
+                        "id": "act_202_pk34",
+                        "titel": "PK34 • Microsoft Clipchamp - Overgangen en animaties",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK34 Microsoft Clipchamp - Overgangen en animaties.pdf"
+                    },
+                    {
+                        "id": "act_202_pk35",
+                        "titel": "PK35 • Microsoft Clipchamp - Objecten toevoegen",
+                        "type": "pdf",
+                        "typeLabel": "Leskaart (PDF)",
+                        "duur": "10 min",
+                        "pdfUrl": "Microsoft leerlijn/Microsoft 365 - PK35 Microsoft Clipchamp - Objecten toevoegen.pdf"
+                    }
+                ]
+            }
+        ]
+    }
+];
+
+let rawVerwijderdeElearning = safeGetLocal('ww_verwijderde_elearning_v1', []);
+let verwijderdeElearning = (Array.isArray(rawVerwijderdeElearning) ? rawVerwijderdeElearning : [])
+    .map(s => String(s).trim());
+
+if (!verwijderdeElearning.includes("102")) {
+    verwijderdeElearning.push("102");
+    localStorage.setItem('ww_verwijderde_elearning_v1', JSON.stringify(verwijderdeElearning));
+}
+
+let elearningCursussen = safeGetLocal('ww_elearning_v1', defaultElearningCursussen);
+elearningCursussen = (Array.isArray(elearningCursussen) ? elearningCursussen : defaultElearningCursussen)
+    .filter(c => c && !verwijderdeElearning.includes(String(c.id)) && String(c.id) !== '102');
+
+// Verwijder eventuele achtergebleven dummy 102
+elearningCursussen = elearningCursussen.filter(c => {
+    if (!c) return false;
+    if (String(c.id) === '102') return false;
+    if (c.titel === "Canva voor onderwijs: Hoe begin je met creëren met Canva?" && (!c.lessen || c.lessen.length === 0) && c.omschrijving === "Ontdek stap voor stap hoe je begint met creëren in Canva voor Onderwijs.") return false;
+    return true;
+});
+
+if (!elearningCursussen || elearningCursussen.length === 0) {
+    elearningCursussen = defaultElearningCursussen.filter(c => !verwijderdeElearning.includes(String(c.id)));
+}
+
+// Zorg dat oude gecachte titels en thumbnails direct worden genormaliseerd naar de actuele naam zodat er geen 'plop' ontstaat
+elearningCursussen.forEach(c => {
+    if (c && (String(c.id) === '101' || c.titel === "Canva voor Onderwijs: De Basiscursus")) {
+        c.titel = "Canva voor Onderwijs: Essentiële zaken voor leerkrachten";
+        c.duur = "64 minuten";
+        c.auteur = "Verwonderlab";
+        c.niveau = "Leerkrachten PO • Beginner";
+        c.thumbnail = "https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Canva_icon_2021.svg/600px-Canva_icon_2021.svg.png";
+    }
+    if (c && c.zichtbaar === undefined) {
+        c.zichtbaar = true;
+    }
+    if (c && (!c.lessen || !Array.isArray(c.lessen) || c.lessen.length === 0)) {
+        const defaultMatch = defaultElearningCursussen.find(d => String(d.id) === String(c.id));
+        if (defaultMatch && Array.isArray(defaultMatch.lessen)) {
+            c.lessen = JSON.parse(JSON.stringify(defaultMatch.lessen));
+        }
+    }
+});
+
+// Voeg Microsoft 365 cursussen (201 en 202) automatisch toe als ze nog niet in de lokale cache staan en niet verwijderd zijn
+[201, 202].forEach(mId => {
+    if (!verwijderdeElearning.includes(String(mId)) && !elearningCursussen.some(c => String(c.id) === String(mId))) {
+        const defCourse = defaultElearningCursussen.find(d => String(d.id) === String(mId));
+        if (defCourse) elearningCursussen.push(JSON.parse(JSON.stringify(defCourse)));
+    }
+});
+
+try {
+    localStorage.setItem('ww_elearning_v1', JSON.stringify(elearningCursussen));
+} catch(e) {}
 const standaardLesideeen = [
 
     {
@@ -1340,8 +2746,8 @@ window.updateAftelkalender = function() {
         }
         if (infoEl) infoEl.innerText = `Periode: ${actievePeriode.naam} • Breng kisten compleet retour`;
         if (barEl) barEl.style.width = percentageVerstreken + '%';
-        if (startEl) startEl.innerText = `Start: ${actievePeriode.start}`;
-        if (eindEl) eindEl.innerText = `Inleverdag: ${actievePeriode.eind}`;
+        if (startEl) startEl.innerText = `Start: ${window.formatteerDatumNL(actievePeriode.start)}`;
+        if (eindEl) eindEl.innerText = `Inleverdag: ${window.formatteerDatumNL(actievePeriode.eind)}`;
     }
 };
 
@@ -1352,6 +2758,60 @@ window.toonWillekeurigeTip = function() {
         const gekozen = tips[Math.floor(Math.random() * tips.length)];
         tipElement.innerText = `"${gekozen.replace(/^Tip:\s*/i, '')}"`;
     } 
+};
+
+// ==========================================
+// IMAGE COMPRESSIE HULP-FUNCTIE (Canvas Web-optimalisatie)
+// ==========================================
+window.compressImage = function(fileOrDataUrl, maxWidth = 1440, maxHeight = 1080, quality = 0.82) {
+    return new Promise((resolve) => {
+        if (!fileOrDataUrl) {
+            resolve('');
+            return;
+        }
+        const img = new Image();
+        img.onload = () => {
+            let width = img.width;
+            let height = img.height;
+
+            if (width > maxWidth || height > maxHeight) {
+                if (width / height > maxWidth / maxHeight) {
+                    height = Math.round((height * maxWidth) / width);
+                    width = maxWidth;
+                } else {
+                    width = Math.round((width * maxHeight) / height);
+                    height = maxHeight;
+                }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, width);
+            canvas.height = Math.max(1, height);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+
+            try {
+                const compressed = canvas.toDataURL('image/jpeg', quality);
+                resolve(compressed);
+            } catch(e) {
+                resolve(typeof fileOrDataUrl === 'string' ? fileOrDataUrl : '');
+            }
+        };
+        img.onerror = () => {
+            resolve(typeof fileOrDataUrl === 'string' ? fileOrDataUrl : '');
+        };
+
+        if (typeof fileOrDataUrl === 'string') {
+            img.src = fileOrDataUrl;
+        } else {
+            const reader = new FileReader();
+            reader.onload = (e) => { img.src = e.target.result; };
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(fileOrDataUrl);
+        }
+    });
 };
 
 // ==========================================
@@ -1484,6 +2944,9 @@ function slaDataOp() {
     try {
         localStorage.setItem('ww_periodes_v11', JSON.stringify(periodes));
         localStorage.setItem('ww_reserveringen_v11', JSON.stringify(reserveringen));
+        localStorage.setItem('ww_verwijderde_reserveringen_v1', JSON.stringify(verwijderdeReserveringen));
+        localStorage.setItem('ww_verwijderde_periodes_v1', JSON.stringify(verwijderdePeriodes));
+        localStorage.setItem('ww_verwijderde_materialen_v1', JSON.stringify(verwijderdeMaterialen));
         
         // Zorg dat grote base64 data nooit de 5MB quota van localStorage overschrijdt
         try {
@@ -1507,6 +2970,50 @@ function slaDataOp() {
         }
 
         localStorage.setItem('ww_lesideeen_v16', JSON.stringify(lesideeen));
+        
+        try {
+            // Sla een geoptimaliseerde versie op in localStorage (zonder megabytes aan base64 inhoud) zodat het direct en altijd succesvol opslaat
+            const compactElearning = (elearningCursussen || []).map(c => {
+                if (!c) return c;
+                return {
+                    id: c.id,
+                    titel: c.titel,
+                    categorie: c.categorie,
+                    niveau: c.niveau,
+                    duur: c.duur,
+                    auteur: c.auteur,
+                    thumbnail: c.thumbnail,
+                    videoUrl: c.videoUrl,
+                    omschrijving: c.omschrijving,
+                    keySkills: c.keySkills,
+                    certificaatTitel: c.certificaatTitel,
+                    zichtbaar: c.zichtbaar !== false,
+                    laatsteUpdate: c.laatsteUpdate,
+                    lessen: Array.isArray(c.lessen) ? c.lessen.map(l => ({
+                        id: l.id,
+                        nummer: l.nummer,
+                        icoon: l.icoon,
+                        titel: l.titel,
+                        beschrijving: l.beschrijving,
+                        activiteiten: Array.isArray(l.activiteiten) ? l.activiteiten.map(a => ({
+                            id: a.id,
+                            titel: a.titel,
+                            type: a.type,
+                            typeLabel: a.typeLabel,
+                            duur: a.duur,
+                            ...(a.pdfUrl ? { pdfUrl: a.pdfUrl } : {})
+                        })) : []
+                    })) : []
+                };
+            });
+            localStorage.setItem('ww_elearning_v1', JSON.stringify(compactElearning));
+        } catch(storageErr) {
+            console.warn("Quota warning ww_elearning_v1:", storageErr);
+        }
+
+        localStorage.setItem('ww_verwijderde_elearning_v1', JSON.stringify(verwijderdeElearning));
+        localStorage.setItem('ww_elearning_progress_v1', JSON.stringify(elearningProgress));
+        localStorage.setItem('ww_menu_config_v1', JSON.stringify(menuConfig));
         localStorage.setItem('ww_scholen_v1', JSON.stringify(scholen));
         localStorage.setItem('ww_beheerders_v1', JSON.stringify(beheerdersLijst));
         localStorage.setItem('ww_favorieten_v1', JSON.stringify(mijnFavorieten));
@@ -1527,8 +3034,9 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
 (async () => {
     try {
         const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js");
-        const { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js");
+        const { initializeFirestore, getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where } = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js");
         const { getStorage, ref, uploadString, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js");
+        const { getAuth, OAuthProvider, signInWithCredential, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js");
 
         const firebaseConfig = {
             apiKey: "AIzaSyCAvg6sZJBzkVhe7UH_jUzFmuoy6aYcYFM",
@@ -1540,29 +3048,268 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
         };
 
         window.firebaseApp = initializeApp(firebaseConfig);
-        const db = getFirestore(window.firebaseApp);
+        let db;
+        try {
+            db = initializeFirestore(window.firebaseApp, { experimentalAutoDetectLongPolling: true });
+        } catch (initErr) {
+            db = getFirestore(window.firebaseApp);
+        }
         const storage = getStorage(window.firebaseApp);
+        const fbAuth = getAuth(window.firebaseApp);
+
+        window.firebaseAuth = fbAuth;
+        window.getFirebaseIdToken = async function() {
+            try {
+                if (fbAuth && fbAuth.currentUser) {
+                    return await fbAuth.currentUser.getIdToken();
+                }
+            } catch (e) {}
+            return null;
+        };
+
+        async function verwerkFirebaseMicrosoftResult(result) {
+            if (!result || !result.user) return false;
+            const user = result.user;
+            const email = (user.email || (user.providerData && user.providerData[0] && user.providerData[0].email) || '').trim().toLowerCase();
+            if (!email || !email.endsWith('@wonderwijs.nl')) {
+                await signOut(fbAuth).catch(() => {});
+                alert(`Toegang geweigerd: het account "${email || 'onbekend'}" hoort niet bij @wonderwijs.nl.`);
+                return false;
+            }
+            const naam = (user.displayName || email.split('@')[0]).trim();
+            localStorage.setItem('ww_huidige_email', email);
+            localStorage.setItem('ww_huidige_leerkracht', naam);
+            localStorage.setItem('auth_provider', 'microsoft_sso');
+            const oauthCred = OAuthProvider.credentialFromResult(result);
+            if (oauthCred && oauthCred.idToken) {
+                localStorage.setItem('ww_ms_id_token', oauthCred.idToken);
+                localStorage.setItem('ww_ms_token_exp', String(Date.now() + 3500 * 1000));
+            } else {
+                const fbJwt = await user.getIdToken();
+                localStorage.setItem('ww_ms_id_token', fbJwt);
+                localStorage.setItem('ww_ms_token_exp', String(Date.now() + 3500 * 1000));
+            }
+            if (oauthCred && oauthCred.accessToken) {
+                localStorage.setItem('ww_ms_access_token', oauthCred.accessToken);
+            }
+            if (/(^|\/)login(\.html)?$/i.test(window.location.pathname)) {
+                const target = sessionStorage.getItem('ww_redirect_after_login') || '/';
+                sessionStorage.removeItem('ww_redirect_after_login');
+                window.location.replace(target);
+                return true;
+            }
+            if (typeof window.ensureDashboardLoaded === 'function') {
+                await window.ensureDashboardLoaded();
+            }
+            if (typeof window.verbergLoginScherm === 'function') {
+                window.verbergLoginScherm();
+            } else {
+                const loginOverlay = document.getElementById('wwSsoLoginOverlay');
+                if (loginOverlay) loginOverlay.style.display = 'none';
+                const oudScherm = document.getElementById('emailLoginScherm');
+                if (oudScherm) oudScherm.style.display = 'none';
+                const mainApp = document.querySelector('.dashboard-container') || document.getElementById('mainApp');
+                if (mainApp) {
+                    mainApp.style.removeProperty('display');
+                    mainApp.style.opacity = '1';
+                    mainApp.style.visibility = 'visible';
+                }
+            }
+            if (typeof window.initPortaalNaLogin === 'function') {
+                window.initPortaalNaLogin();
+            }
+            if (typeof window.updateSidebarUserProfile === 'function') {
+                window.updateSidebarUserProfile();
+            }
+            if (typeof window.updateAdminButtonVisibility === 'function') {
+                window.updateAdminButtonVisibility();
+            }
+            return true;
+        }
+
+        window.loginMetFirebaseMicrosoft = async function() {
+            const provider = new OAuthProvider('microsoft.com');
+            provider.setCustomParameters({
+                tenant: 'organizations',
+                prompt: 'select_account'
+            });
+            try {
+                const result = await signInWithPopup(fbAuth, provider);
+                return await verwerkFirebaseMicrosoftResult(result);
+            } catch (err) {
+                if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+                    await signInWithRedirect(fbAuth, provider);
+                    return false;
+                }
+                console.error("Firebase Microsoft login fout:", err);
+                throw err;
+            }
+        };
+
+        // Verwerk eventuele terugkeer van Firebase Microsoft redirect
+        getRedirectResult(fbAuth).then(async (res) => {
+            if (res && res.user) {
+                await verwerkFirebaseMicrosoftResult(res);
+            }
+        }).catch((err) => {
+            console.warn("Firebase redirect result:", err);
+        });
+
+        window.signInFirebaseWithMicrosoft = async function(idToken) {
+            if (!idToken) return null;
+            if (fbAuth.currentUser) return fbAuth.currentUser;
+            try {
+                const provider = new OAuthProvider('microsoft.com');
+                const cred = provider.credential({ idToken });
+                const result = await signInWithCredential(fbAuth, cred);
+                return result.user;
+            } catch (e) {
+                console.warn("Firebase Microsoft Auth koppeling:", e.code || '', e.message || e);
+                return null;
+            }
+        };
+        window.signOutFirebase = async function() {
+            try { await signOut(fbAuth); } catch (e) {}
+        };
 
         window.firestoreDb = db;
         window.firestoreDoc = doc;
         window.firestoreSetDoc = setDoc;
         window.firestoreGetDoc = getDoc;
+        window.firestoreGetDocs = getDocs;
 
         const checkError = (err) => { 
             console.warn("Firebase snapshot error:", err); 
         };
 
+        function ontdubbelBeheerdersDocs(docs) {
+            const map = new Map();
+            docs.forEach(d => {
+                const bData = d.data();
+                const bEmail = (bData && bData.email ? bData.email : '').trim().toLowerCase();
+                if (!bEmail) return;
+                if (!map.has(bEmail) || d.id === bEmail) {
+                    map.set(bEmail, bData);
+                }
+            });
+            return Array.from(map.values());
+        }
+
+        let _listenersStarted = false;
+        async function startFirestoreListeners() {
+            if (_listenersStarted) return;
+            _listenersStarted = true;
+            try {
+                const initBeheerdersSnap = await getDocs(collection(db, "beheerders"));
+                if (!initBeheerdersSnap.empty) {
+                    beheerdersLijst = ontdubbelBeheerdersDocs(initBeheerdersSnap.docs);
+                    slaDataOp();
+                    if (typeof window.updateAdminButtonVisibility === "function") window.updateAdminButtonVisibility();
+                }
+            } catch (e) {
+                console.warn("Initiële beheerders ophalen:", e);
+            }
+
+        // 0. Synchronisatie van definitief verwijderde items (werkt ook in Incognito en synchroniseert tussen alle apparaten)
+        onSnapshot(doc(db, "instellingen", "verwijderde_items"), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data();
+                let gewijzigd = false;
+                if (Array.isArray(data.verwijderdeReserveringen)) {
+                    data.verwijderdeReserveringen.forEach(id => {
+                        const s = String(id);
+                        if (!verwijderdeReserveringen.includes(s)) {
+                            verwijderdeReserveringen.push(s);
+                            gewijzigd = true;
+                        }
+                    });
+                }
+                if (Array.isArray(data.verwijderdePeriodes)) {
+                    data.verwijderdePeriodes.forEach(id => {
+                        const s = String(id);
+                        if (!verwijderdePeriodes.includes(s)) {
+                            verwijderdePeriodes.push(s);
+                            gewijzigd = true;
+                        }
+                    });
+                }
+                if (Array.isArray(data.verwijderdeMaterialen)) {
+                    data.verwijderdeMaterialen.forEach(id => {
+                        const s = String(id).trim();
+                        const isId = /^\d+$/.test(s) || (/^[a-zA-Z0-9_-]{12,40}$/.test(s) && !s.includes(' '));
+                        if (isId && !verwijderdeMaterialen.includes(s)) {
+                            verwijderdeMaterialen.push(s);
+                            gewijzigd = true;
+                        }
+                    });
+                }
+                if (gewijzigd) {
+                    localStorage.setItem('ww_verwijderde_reserveringen_v1', JSON.stringify(verwijderdeReserveringen));
+                    localStorage.setItem('ww_verwijderde_periodes_v1', JSON.stringify(verwijderdePeriodes));
+                    localStorage.setItem('ww_verwijderde_materialen_v1', JSON.stringify(verwijderdeMaterialen));
+                    reserveringen = reserveringen.filter(r => !verwijderdeReserveringen.includes(String(r.id)) && (!r._docId || !verwijderdeReserveringen.includes(r._docId)));
+                    periodes = window.deduplicatePeriodes(periodes);
+                    leskisten = leskisten.filter(k => k && !verwijderdeMaterialen.includes(String(k.id)) && (!k._docId || !verwijderdeMaterialen.includes(k._docId)));
+                    slaDataOp();
+                    if (typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen();
+                    if (window.renderReserveringsGrid) window.renderReserveringsGrid();
+                    if (window.updateKalenderEnLijst) window.updateKalenderEnLijst();
+                    if (window.renderMijnReserveringen) window.renderMijnReserveringen();
+                }
+            }
+        }, checkError);
+
         // Tabellen Ophalen
         onSnapshot(collection(db, "periodes"), (snapshot) => { 
             if(!snapshot.empty) { 
-                const cloudPeriodes = snapshot.docs.map(d => d.data());
-                cloudPeriodes.forEach(cp => {
-                    const idx = periodes.findIndex(p => p.id == cp.id);
-                    if (idx > -1) periodes[idx] = cp; else periodes.push(cp);
+                const cloudPeriodes = [];
+                const gezienPNumsInFirestore = new Map();
+
+                snapshot.docs.forEach(d => {
+                    const data = d.data();
+                    const cp = { ...data, _docId: d.id };
+                    const pNum = window.getPeriodeNummer(cp);
+                    const idStr = cp.id != null ? String(cp.id) : '';
+
+                    // 1. Is deze periode gemarkeerd als verwijderd?
+                    if (verwijderdePeriodes.includes(idStr) || verwijderdePeriodes.includes(d.id) || (pNum && verwijderdePeriodes.includes(String(pNum)))) {
+                        deleteDoc(d.ref).catch(e => console.warn("Cloud cleanup verwijderde periode:", e));
+                        return;
+                    }
+
+                    // 2. Ontdubbeling in Firestore: als er al een doc voor deze periode is, verwijder het duplicaat
+                    if (pNum !== null) {
+                        if (gezienPNumsInFirestore.has(pNum)) {
+                            // Duplicaat doc in Firestore! Permanent verwijderen uit database
+                            deleteDoc(d.ref).catch(e => console.warn("Cloud cleanup dubbele periode in Firestore:", e));
+                            return;
+                        }
+                        gezienPNumsInFirestore.set(pNum, d.id);
+                        cp.id = pNum;
+                        if (!cp.naam || cp.naam.trim() === '') {
+                            cp.naam = `Periode ${pNum} schooljaar 2026/2027`;
+                        }
+                    }
+
+                    cloudPeriodes.push(cp);
                 });
-            }
-            if (typeof window.importeerHistorischeReserveringen === 'function') {
-                window.importeerHistorischeReserveringen();
+
+                // Voeg toe aan periodes array en ontdubbel
+                cloudPeriodes.forEach(cp => {
+                    const idx = periodes.findIndex(p => {
+                        const pNumA = window.getPeriodeNummer(p);
+                        const pNumB = window.getPeriodeNummer(cp);
+                        if (pNumA !== null && pNumB !== null) return pNumA === pNumB;
+                        return p.id == cp.id || String(p.id) === String(cp.id);
+                    });
+                    if (idx > -1) {
+                        periodes[idx] = { ...periodes[idx], ...cp };
+                    } else {
+                        periodes.push(cp);
+                    }
+                });
+
+                periodes = window.deduplicatePeriodes(periodes);
             }
             slaDataOp(); 
             if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); 
@@ -1584,7 +3331,24 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
         }, checkError);
         onSnapshot(collection(db, "beheerders"), (snapshot) => { 
             if(!snapshot.empty) { 
-                beheerdersLijst = snapshot.docs.map(d => d.data()); 
+                beheerdersLijst = ontdubbelBeheerdersDocs(snapshot.docs);
+                const curEmail = (localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+                if (['d.hollink@wonderwijs.nl', 'verwonderlab@wonderwijs.nl'].includes(curEmail)) {
+                    const existingEmailIds = new Set(snapshot.docs.map(d => d.id));
+                    snapshot.docs.forEach(d => {
+                        const bData = d.data();
+                        const bEmail = (bData && bData.email ? bData.email : '').trim().toLowerCase();
+                        if (bEmail && d.id !== bEmail) {
+                            if (existingEmailIds.has(bEmail)) {
+                                deleteDoc(d.ref).catch(() => {});
+                            } else {
+                                setDoc(doc(db, "beheerders", bEmail), bData, { merge: true })
+                                    .then(() => deleteDoc(d.ref).catch(() => {}))
+                                    .catch(() => {});
+                            }
+                        }
+                    });
+                }
                 slaDataOp(); 
                 if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); 
             } else { 
@@ -1596,22 +3360,86 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
         }, checkError);
         onSnapshot(collection(db, "leskisten"), (snapshot) => { 
             if(!snapshot.empty) { 
-                const cloudKisten = snapshot.docs.map(d => d.data());
-                leskisten = cloudKisten.map(ck => {
-                    const local = leskisten.find(lk => lk.id == ck.id);
-                    if (local && local.pdfs && local.pdfs.length > 0) {
-                        if (!ck.pdfs || ck.pdfs.length === 0) {
-                            return { ...ck, pdfs: local.pdfs };
-                        } else {
-                            const mergedPdfs = ck.pdfs.map(cp => {
-                                const lp = local.pdfs.find(p => (cp.fileId && p.fileId === cp.fileId) || (cp.naam && p.naam === cp.naam));
-                                return (lp && lp.data) ? { ...cp, data: lp.data } : cp;
-                            });
-                            return { ...ck, pdfs: mergedPdfs };
+                const cloudKisten = [];
+                snapshot.docs.forEach(d => {
+                    const ck = { ...d.data(), _docId: d.id };
+                    const idStr = ck.id != null ? String(ck.id) : '';
+                    const isVerwijderd = (idStr && verwijderdeMaterialen.includes(idStr)) 
+                        || (d.id && verwijderdeMaterialen.includes(d.id));
+
+                    if (isVerwijderd) {
+                        deleteDoc(d.ref).catch(e => console.warn("Firestore cleanup verwijderde leskist:", e));
+                        return;
+                    }
+                    cloudKisten.push(ck);
+                });
+
+                const cloudMap = new Map();
+                cloudKisten.forEach(ck => {
+                    const key = ck.id != null ? String(ck.id) : (ck._docId || '');
+                    if (key) cloudMap.set(key, ck);
+                });
+
+                // Behoud lokale materialen die nog niet in de cloud staan en NIET verwijderd zijn
+                leskisten.forEach(lk => {
+                    if (!lk) return;
+                    const lkIdStr = lk.id != null ? String(lk.id) : '';
+                    const isVerwijderd = (lkIdStr && verwijderdeMaterialen.includes(lkIdStr)) 
+                        || (lk._docId && verwijderdeMaterialen.includes(lk._docId));
+
+                    if (!isVerwijderd && lkIdStr) {
+                        if (!cloudMap.has(lkIdStr)) {
+                            cloudMap.set(lkIdStr, lk);
                         }
                     }
-                    return ck;
-                }).sort((a,b) => a.id - b.id);
+                });
+
+                leskisten = Array.from(cloudMap.values()).map(ck => {
+                    const local = leskisten.find(lk => lk && (String(lk.id) === String(ck.id) || (ck._docId && lk._docId === ck._docId)));
+                    
+                    // Afbeelding: behoud lokale geüploade foto als cloud nog placeholder heeft
+                    let mergedAfbeelding = ck.afbeelding;
+                    if ((!mergedAfbeelding || mergedAfbeelding === defaultImg) && (local && local.afbeelding && local.afbeelding !== defaultImg)) {
+                        mergedAfbeelding = local.afbeelding;
+                    }
+
+                    // PDFs / Leskaarten: behoud metadata én bestandsdata, nooit overschrijven met leeg
+                    const localPdfs = (local && Array.isArray(local.pdfs)) ? local.pdfs : [];
+                    const cloudPdfs = (ck && Array.isArray(ck.pdfs)) ? ck.pdfs : [];
+                    const mergedPdfs = [];
+
+                    cloudPdfs.forEach(cp => {
+                        const lp = localPdfs.find(p => (cp.fileId && p.fileId === cp.fileId) || (cp.naam && p.naam === cp.naam));
+                        mergedPdfs.push({
+                            ...cp,
+                            data: (lp && lp.data) ? lp.data : (cp.data || null)
+                        });
+                    });
+
+                    // Behoud eventueel net toegevoegde lokale leskaarten die nog niet in cloud zitten
+                    localPdfs.forEach(lp => {
+                        const existsInCloud = mergedPdfs.some(mp => (lp.fileId && mp.fileId === lp.fileId) || (lp.naam && mp.naam === lp.naam));
+                        if (!existsInCloud) {
+                            mergedPdfs.push(lp);
+                        }
+                    });
+
+                    let mergedGalerij = (ck.galerij && Array.isArray(ck.galerij) && ck.galerij.length > 0) 
+                        ? ck.galerij 
+                        : (local && Array.isArray(local.galerij) ? local.galerij : []);
+                    let mergedExterneLink = ck.externeLink || (local ? local.externeLink : '');
+                    let mergedExterneLinkTitel = ck.externeLinkTitel || (local ? local.externeLinkTitel : '');
+
+                    return {
+                        ...ck,
+                        afbeelding: mergedAfbeelding,
+                        pdfs: mergedPdfs,
+                        galerij: mergedGalerij,
+                        externeLink: mergedExterneLink,
+                        externeLinkTitel: mergedExterneLinkTitel
+                    };
+                }).sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+
                 slaDataOp(); 
                 if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); 
                 if(window.renderReserveringsGrid) window.renderReserveringsGrid(); 
@@ -1627,32 +3455,117 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
                 if(window.renderLesideeenGrid) window.renderLesideeenGrid(); 
             } 
         }, checkError);
-        onSnapshot(collection(db, "reserveringen"), (snapshot) => { 
+        window.publiekeBezetting = [];
+        onSnapshot(collection(db, "bezetting"), (snapshot) => {
+            window.publiekeBezetting = snapshot.docs.map(d => ({ ...d.data(), _docId: d.id }));
+            if (typeof renderLeskistenGrid === "function") renderLeskistenGrid();
+            if (typeof window.verversReserveringPeriodeOpties === "function") window.verversReserveringPeriodeOpties();
+        }, checkError);
+
+        const huidigeEmailVoorRes = (localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+        const isAdminVoorRes = (typeof window.isHuidigeGebruikerBeheerder === 'function' && window.isHuidigeGebruikerBeheerder())
+            || ['d.hollink@wonderwijs.nl', 'verwonderlab@wonderwijs.nl'].includes(huidigeEmailVoorRes);
+        const reserveringenQuery = isAdminVoorRes
+            ? collection(db, "reserveringen")
+            : query(collection(db, "reserveringen"), where("aanvragerEmail", "==", huidigeEmailVoorRes));
+
+        onSnapshot(reserveringenQuery, (snapshot) => { 
             if(!snapshot.empty) { 
-                const cloudRes = snapshot.docs.map(d => d.data());
-                const cloudMap = new Map();
-                cloudRes.forEach(cr => cloudMap.set(cr.id.toString(), cr));
-                reserveringen.forEach(lr => {
-                    if (!cloudMap.has(lr.id.toString())) {
-                        cloudMap.set(lr.id.toString(), lr);
-                        if (window.addReserveringToCloud) {
-                            window.addReserveringToCloud(lr).catch(e => console.warn("Cloud sync reservering:", e));
+                const cloudRes = [];
+                snapshot.docs.forEach(d => {
+                    const cr = { ...d.data(), _docId: d.id };
+                    const idStr = cr.id != null ? cr.id.toString() : '';
+                    
+                    // Filter direct items die verwijderd zijn of test items
+                    const isVerwijderd = verwijderdeReserveringen.includes(idStr) 
+                        || verwijderdeReserveringen.includes(d.id)
+                        || idStr === '5014'
+                        || (cr.leerkracht === 'Test' && cr.aanvragerEmail === 'JHendriks@wonderwijs.nl');
+
+                    if (isVerwijderd) {
+                        if (isAdminVoorRes) {
+                            deleteDoc(d.ref).catch(e => console.warn("Firestore cleanup spook-reservering:", e));
+                            if (idStr) deleteDoc(doc(db, "bezetting", idStr)).catch(() => {});
+                        }
+                        return;
+                    }
+
+                    cloudRes.push(cr);
+                    // Synchroniseer voor admins alleen ontbrekende bezetting (max 1x per sessie, geen write-storm)
+                    if (isAdminVoorRes && idStr && !window._bezettingBackfilled) {
+                        const heeftAlBezetting = Array.isArray(window.publiekeBezetting) && window.publiekeBezetting.some(b => String(b.id || b._docId) === idStr && b.status === (cr.status || 'In afwachting'));
+                        if (!heeftAlBezetting) {
+                            setDoc(doc(db, "bezetting", idStr), {
+                                id: cr.id,
+                                kist: cr.kist || '',
+                                kistId: cr.kistId || null,
+                                periodeId: cr.periodeId || null,
+                                status: cr.status || 'In afwachting'
+                            }, { merge: true }).catch(() => {});
                         }
                     }
                 });
+                if (isAdminVoorRes) window._bezettingBackfilled = true;
+
+                const cloudMap = new Map();
+                cloudRes.forEach(cr => {
+                    const key = cr.id ? cr.id.toString() : cr._docId;
+                    cloudMap.set(key, cr);
+                });
+
+                // Behoud alleen lokale reserveringen die nog niet in cloud staan en NIET verwijderd zijn
+                reserveringen.forEach(lr => {
+                    if (!lr) return;
+                    const lrIdStr = lr.id != null ? lr.id.toString() : '';
+                    const isVerwijderd = verwijderdeReserveringen.includes(lrIdStr) 
+                        || (lr._docId && verwijderdeReserveringen.includes(lr._docId))
+                        || lrIdStr === '5014'
+                        || (lr.leerkracht === 'Test' && lr.aanvragerEmail === 'JHendriks@wonderwijs.nl');
+
+                    if (!isVerwijderd && !cloudMap.has(lrIdStr)) {
+                        const lrEmail = (lr.aanvragerEmail || '').trim().toLowerCase();
+                        if (isAdminVoorRes || (lrEmail && lrEmail === huidigeEmailVoorRes)) {
+                            cloudMap.set(lrIdStr, lr);
+                        }
+                    }
+                });
+
                 reserveringen = Array.from(cloudMap.values());
-            }
-            if (typeof window.importeerHistorischeReserveringen === 'function') {
-                window.importeerHistorischeReserveringen();
+                // Synchroniseer periodes direct met beheersysteem
+                reserveringen.forEach(r => {
+                    const pObj = window.vindPeriode(r);
+                    if (pObj && pObj.id) {
+                        r.periodeId = parseInt(pObj.id);
+                        r.periode = pObj.naam;
+                        r.periodeNaam = pObj.naam;
+                    }
+                });
+                reserveringen.sort((a, b) => {
+                    const pA = window.vindPeriode(a);
+                    const pB = window.vindPeriode(b);
+                    const idA = parseInt(pA ? pA.id : a.periodeId) || 999;
+                    const idB = parseInt(pB ? pB.id : b.periodeId) || 999;
+                    if (idA !== idB) return idA - idB;
+                    return (a.kist || '').localeCompare(b.kist || '', 'nl');
+                });
+            } else {
+                reserveringen = reserveringen.filter(lr => {
+                    if (!lr) return false;
+                    const s = lr.id != null ? lr.id.toString() : '';
+                    return !verwijderdeReserveringen.includes(s) && s !== '5014' && lr.leerkracht !== 'Test';
+                });
             }
             slaDataOp(); 
             if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); 
             if(typeof window.updateKalenderEnLijst === "function") window.updateKalenderEnLijst(); 
             if(typeof window.renderMijnReserveringen === "function") window.renderMijnReserveringen(); 
             if(typeof window.renderStatistiekenTab === "function") window.renderStatistiekenTab(); 
+            if(typeof window.renderReserveringsGrid === "function") window.renderReserveringsGrid(); 
         }, checkError);
-        onSnapshot(collection(db, "meldingen"), (snapshot) => { if(!snapshot.empty) { meldingen = snapshot.docs.map(d => d.data()); slaDataOp(); if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); } }, checkError);
-        onSnapshot(collection(db, "feedback"), (snapshot) => { if(!snapshot.empty) { feedbackLijst = snapshot.docs.map(d => d.data()); slaDataOp(); if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); } }, checkError);
+        if (isAdminVoorRes) {
+            onSnapshot(collection(db, "meldingen"), (snapshot) => { if(!snapshot.empty) { meldingen = snapshot.docs.map(d => d.data()); slaDataOp(); if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); } }, checkError);
+            onSnapshot(collection(db, "feedback"), (snapshot) => { if(!snapshot.empty) { feedbackLijst = snapshot.docs.map(d => d.data()); slaDataOp(); if(typeof renderBeheerdersTabellen === "function") renderBeheerdersTabellen(); } }, checkError);
+        }
         onSnapshot(doc(db, "instellingen", "feedback_config"), (snap) => {
             if (snap.exists()) {
                 const cloudConfig = snap.data();
@@ -1682,25 +3595,274 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
             }
         }, checkError);
 
-        // Voortgang realtime ophalen en direct toepassen op de vinkjes
-        onSnapshot(collection(db, "voortgang"), (snapshot) => { 
-            let huidigeEmail = localStorage.getItem('ww_huidige_email'); 
-            if (huidigeEmail) { 
-                const cleanEmail = huidigeEmail.trim().toLowerCase();
-                const veiligId = cleanEmail.replace(/[@.]/g, '_');
-                const docSnap = snapshot.docs.find(d => 
-                    d.id === veiligId || 
-                    d.id === cleanEmail || 
-                    (d.data() && d.data().email && d.data().email.toLowerCase() === cleanEmail)
-                ); 
-                if(docSnap && docSnap.data().vinkjes) { 
-                    localStorage.setItem('ww_vinkjes', docSnap.data().vinkjes); 
-                    if(typeof window.reproduceerVinkjes === "function") {
-                        window.reproduceerVinkjes(); 
+        // Menu Zichtbaarheid Configuratie (voor medewerkers)
+        onSnapshot(doc(db, "instellingen", "menu_config"), (snap) => {
+            if (snap.exists()) {
+                const cloudData = snap.data();
+                let cloudMenu = null;
+                if (cloudData.configJson) {
+                    try { cloudMenu = JSON.parse(cloudData.configJson); } catch(e) {}
+                }
+                if (!cloudMenu && Array.isArray(cloudData.items)) {
+                    cloudMenu = {};
+                    cloudData.items.forEach(it => {
+                        if (it && it.id) cloudMenu[it.id] = it;
+                    });
+                }
+                if (!cloudMenu && typeof cloudData === 'object') {
+                    cloudMenu = cloudData;
+                }
+
+                if (cloudMenu && typeof cloudMenu === 'object') {
+                    Object.keys(menuConfig).forEach(key => {
+                        if (cloudMenu[key] && typeof cloudMenu[key].zichtbaar === 'boolean') {
+                            menuConfig[key].zichtbaar = cloudMenu[key].zichtbaar;
+                        }
+                    });
+                    localStorage.setItem('ww_menu_config_v1', JSON.stringify(menuConfig));
+                    if (typeof window.pasMenuZichtbaarheidToe === "function") {
+                        window.pasMenuZichtbaarheidToe();
                     }
-                } 
-            } 
+                    if (typeof window.renderMenuBeheerTab === "function") {
+                        window.renderMenuBeheerTab();
+                    }
+                }
+            } else {
+                if (window.isHuidigeGebruikerBeheerder && window.isHuidigeGebruikerBeheerder() && window.saveMenuConfigToCloud) {
+                    window.saveMenuConfigToCloud(menuConfig);
+                }
+            }
         }, checkError);
+
+        // Realtime E-Learning modules luisteraar
+        onSnapshot(collection(db, "elearning"), (snapshot) => {
+            if (!snapshot.empty) {
+                const cloudCursussen = [];
+                snapshot.docs.forEach(d => {
+                    const cd = { ...d.data(), _docId: d.id };
+                    const idStr = cd.id != null ? String(cd.id) : '';
+                    const isDummy102 = idStr === '102' || d.id === '102' ||
+                        (cd.titel === "Canva voor onderwijs: Hoe begin je met creëren met Canva?" && (!cd.lessen || cd.lessen.length === 0) && cd.omschrijving === "Ontdek stap voor stap hoe je begint met creëren in Canva voor Onderwijs.");
+
+                    if (isDummy102 || verwijderdeElearning.includes(idStr) || verwijderdeElearning.includes(d.id)) {
+                        deleteDoc(d.ref).catch(e => console.warn("Cleanup dummy/verwijderde elearning:", e));
+                        return;
+                    }
+                    if ((!cd.lessen || !Array.isArray(cd.lessen) || cd.lessen.length === 0) && String(cd.id) === '101' && defaultElearningCursussen[0]) {
+                        cd.titel = defaultElearningCursussen[0].titel;
+                        cd.omschrijving = defaultElearningCursussen[0].omschrijving;
+                        cd.keySkills = defaultElearningCursussen[0].keySkills;
+                        cd.lessen = JSON.parse(JSON.stringify(defaultElearningCursussen[0].lessen));
+                    }
+                    cloudCursussen.push(cd);
+                });
+
+                const cloudMap = new Map();
+                cloudCursussen.forEach(c => {
+                    const key = c.id != null ? String(c.id) : (c._docId || '');
+                    if (key) cloudMap.set(key, c);
+                });
+
+                const _syncingElearningIds = window._syncingElearningIds || (window._syncingElearningIds = new Map());
+                const now = Date.now();
+
+                elearningCursussen.forEach(lc => {
+                    if (!lc) return;
+                    const idStr = lc.id != null ? String(lc.id) : '';
+                    if (verwijderdeElearning.includes(idStr) || !idStr || idStr === '102') return;
+
+                    const lastSyncAttempt = _syncingElearningIds.get(idStr) || 0;
+                    // Cooldown van 15 seconden om oneindige sync/re-render loops te voorkomen
+                    const inCooldown = (now - lastSyncAttempt) < 15000;
+
+                    if (!cloudMap.has(idStr)) {
+                        cloudMap.set(idStr, lc);
+                    } else {
+                        const cloudItem = cloudMap.get(idStr);
+                        const localTime = new Date(lc.laatsteUpdate || 0).getTime();
+                        const cloudTime = new Date(cloudItem.laatsteUpdate || 0).getTime();
+
+                        if (localTime > (cloudTime + 2000)) {
+                            cloudMap.set(idStr, lc);
+                        }
+                    }
+                });
+
+                // Ontdubbel cursussen op titel zodat er nooit dubbele cursuskaarten getoond worden
+                const gezieneTitels = new Map();
+                const uniekeCursussen = [];
+                cloudMap.forEach(c => {
+                    const t = (c.titel || '').trim().toLowerCase();
+                    if (gezieneTitels.has(t)) {
+                        const bestaande = gezieneTitels.get(t);
+                        const bestLessen = (bestaande.lessen && Array.isArray(bestaande.lessen)) ? bestaande.lessen.length : 0;
+                        const nweLessen = (c.lessen && Array.isArray(c.lessen)) ? c.lessen.length : 0;
+                        if (nweLessen > bestLessen) {
+                            const idx = uniekeCursussen.indexOf(bestaande);
+                            if (idx > -1) uniekeCursussen[idx] = c;
+                            gezieneTitels.set(t, c);
+                        }
+                    } else {
+                        gezieneTitels.set(t, c);
+                        uniekeCursussen.push(c);
+                    }
+                });
+
+                elearningCursussen = uniekeCursussen;
+
+                // Voorkom onnodig her-renderen en scherm-knipperen als er geen cursusdata veranderd is
+                const newCursussenJson = JSON.stringify(elearningCursussen.map(c => ({ id: c.id, u: c.laatsteUpdate, l: (c.lessen || []).length })));
+                if (window._lastElearningSyncHash !== newCursussenJson) {
+                    window._lastElearningSyncHash = newCursussenJson;
+                    slaDataOp();
+                    if (typeof window.renderBeheerdersTabellen === "function") window.renderBeheerdersTabellen();
+                    if (typeof window.renderElearningGrid === "function") window.renderElearningGrid();
+                    const hubView = document.getElementById('elearningCourseHubView');
+                    const isReaderOpen = document.getElementById('canvaReaderModal') && document.getElementById('canvaReaderModal').style.display === 'flex';
+                    if (!isReaderOpen && hubView && hubView.style.display !== 'none' && window._huidigeCursus && typeof window.openCourseView === "function") {
+                        window.openCourseView(window._huidigeCursus.id);
+                    }
+                }
+            }
+        }, checkError);
+
+        // Realtime E-Learning voortgang per individuele medewerker / leerkracht (Microsoft 365)
+        const syncGebruikerElearning = (email) => {
+            if (!email) return;
+            const cleanEmail = email.trim().toLowerCase();
+            const veiligId = cleanEmail.replace(/[@.]/g, '_');
+            
+            onSnapshot(doc(db, "voortgang_elearning", veiligId), (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (data && typeof data.voortgang === 'object') {
+                        elearningProgress = data.voortgang ? { ...data.voortgang } : {};
+                        slaGebruikerElearningProgressOp(elearningProgress);
+                        
+                        if (typeof window.renderElearningGrid === "function") window.renderElearningGrid();
+                        const playerModal = document.getElementById('elearningPlayerModal');
+                        const isPlayerOpen = playerModal && playerModal.style.display === 'flex';
+                        if (!isPlayerOpen && window._huidigeCursus && typeof window.openCourseView === "function") {
+                            window.openCourseView(window._huidigeCursus.id);
+                        }
+                    }
+                } else {
+                    if (elearningProgress && Object.keys(elearningProgress).length > 0) {
+                        window.saveUserElearningProgressToCloud(cleanEmail, elearningProgress);
+                    }
+                }
+            }, (err) => console.warn("E-learning voortgang snapshot fout:", err));
+        };
+
+        const ingelogdeEmail = localStorage.getItem('ww_huidige_email');
+        if (ingelogdeEmail) syncGebruikerElearning(ingelogdeEmail);
+        window._syncGebruikerElearning = syncGebruikerElearning;
+
+        // Beheerders overzicht: Realtime luisteren naar alle medewerkersvoortgang
+        window.alleMedewerkersVoortgang = [];
+        if (isAdminVoorRes) {
+            onSnapshot(collection(db, "voortgang_elearning"), (snapshot) => {
+                const list = [];
+                snapshot.docs.forEach(d => {
+                    const docData = d.data();
+                    list.push({ ...docData, _id: d.id });
+                });
+                window.alleMedewerkersVoortgang = list;
+                if (typeof window.renderAdminMedewerkersVoortgang === "function") {
+                    window.renderAdminMedewerkersVoortgang();
+                }
+                if (typeof window.updateLiveCourseHubCounter === "function") {
+                    window.updateLiveCourseHubCounter();
+                }
+            }, checkError);
+        }
+
+        // Voortgang realtime ophalen (eigen document voor medewerker)
+        const _vEmail = (localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+        if (_vEmail) {
+            const _vId = _vEmail.replace(/[^a-z0-9]/g, '_');
+            onSnapshot(doc(db, "voortgang", _vId), (docSnap) => {
+                if (docSnap.exists() && docSnap.data().vinkjes) {
+                    localStorage.setItem('ww_vinkjes', docSnap.data().vinkjes);
+                    if (typeof window.reproduceerVinkjes === "function") {
+                        window.reproduceerVinkjes();
+                    }
+                }
+            }, checkError);
+        }
+        } // einde startFirestoreListeners
+
+        onAuthStateChanged(fbAuth, async (user) => {
+            if (user && user.email && user.email.toLowerCase().endsWith('@wonderwijs.nl')) {
+                if (typeof window.ensureDashboardLoaded === 'function') {
+                    await window.ensureDashboardLoaded();
+                }
+                startFirestoreListeners();
+            }
+        });
+        if (fbAuth.currentUser) {
+            if (typeof window.ensureDashboardLoaded === 'function') {
+                await window.ensureDashboardLoaded();
+            }
+            startFirestoreListeners();
+        }
+
+        // Functie om de e-learning voortgang waterdicht op te slaan per werknemer gekoppeld aan Microsoft account
+        window.saveUserElearningProgressToCloud = async function(email, progress, cursusId, lesId, actId, actTitle) {
+            const userEmail = (email || localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+            if (!userEmail) return;
+            const veiligId = userEmail.replace(/[@.]/g, '_');
+            const userName = localStorage.getItem('ww_huidige_leerkracht') || 'Leerkracht';
+            const userSchool = localStorage.getItem('ww_standaard_school') || 'Wonderwijs';
+            const activeProgress = progress || elearningProgress || {};
+            const completedKeys = Object.keys(activeProgress).filter(k => activeProgress[k] === true);
+
+            const payload = {
+                email: userEmail,
+                naam: userName,
+                school: userSchool,
+                voortgang: activeProgress,
+                voltooideActiviteiten: completedKeys,
+                aantalVoltooid: completedKeys.length,
+                laatsteActiviteit: {
+                    cursusId: cursusId || null,
+                    lesId: lesId || null,
+                    actId: actId || null,
+                    titel: actTitle || (window._activePlayerInfo && window._activePlayerInfo.act ? window._activePlayerInfo.act.titel : null),
+                    tijdstip: new Date().toISOString()
+                },
+                laatsteUpdate: new Date().toISOString()
+            };
+
+            try {
+                await setDoc(doc(db, "voortgang_elearning", veiligId), payload);
+            } catch(e) {
+                console.warn("Fout bij opslaan voortgang_elearning cloud:", e);
+            }
+        };
+
+        window.saveMenuConfigToCloud = async function(cfg) {
+            localStorage.setItem('ww_menu_config_v1', JSON.stringify(cfg));
+            if (!db) return;
+            try {
+                const items = Object.values(cfg).map(item => ({
+                    id: item.id,
+                    naam: item.naam,
+                    icoon: item.icoon,
+                    zichtbaar: item.zichtbaar !== false,
+                    vergrendeld: !!item.vergrendeld,
+                    beschrijving: item.beschrijving || ''
+                }));
+                await setDoc(doc(db, "instellingen", "menu_config"), {
+                    items: items,
+                    configJson: JSON.stringify(cfg),
+                    bijgewerktOp: new Date().toISOString()
+                });
+                console.log("Menu config succesvol opgeslagen in cloud!");
+            } catch(err) {
+                console.warn("Fout bij opslaan menu_config in cloud:", err);
+            }
+        };
 
         // Functie om de voortgang waterdicht op te slaan in Firebase
         window.saveVoortgangToCloud = async function(email, vinkjes) { 
@@ -1748,15 +3910,43 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
         // Opslaan Functies
         window.saveMateriaalToCloud = async function(rawId, newData, imgData, pdfsData) {
             try {
-                if(imgData && imgData.startsWith('data:image')) {
+                let finalAfbeelding = newData.afbeelding || imgData || defaultImg;
+
+                if (finalAfbeelding && finalAfbeelding.startsWith('data:image')) {
+                    // Zorg dat de data URL compact gecomprimeerd is zodat deze ruim binnen Firestore documentlimiet past
+                    if (finalAfbeelding.length > 180 * 1024 && typeof window.compressImage === 'function') {
+                        try {
+                            finalAfbeelding = await window.compressImage(finalAfbeelding, 800, 600, 0.78);
+                        } catch(cErr) {
+                            console.warn("Compressie waarschuwing:", cErr);
+                        }
+                    }
+
+                    // Sla direct op in IndexedDB als offline/lokale cache
+                    if (typeof AttachmentStore !== 'undefined' && AttachmentStore.setFile) {
+                        await AttachmentStore.setFile(`img_${newData.id}`, {
+                            id: `img_${newData.id}`,
+                            data: finalAfbeelding
+                        });
+                    }
+
+                    // Probeer optioneel Firebase Storage, maar val veilig terug op gecomprimeerde data URL
                     try {
-                        const imgRef = ref(storage, `afbeeldingen/${newData.id}`);
-                        await withTimeout(uploadString(imgRef, imgData, 'data_url'), 4000);
-                        newData.afbeelding = await withTimeout(getDownloadURL(imgRef), 4000);
+                        if (typeof ref === 'function' && typeof uploadString === 'function' && typeof getDownloadURL === 'function' && storage) {
+                            const imgRef = ref(storage, `afbeeldingen/${newData.id}`);
+                            await withTimeout(uploadString(imgRef, finalAfbeelding, 'data_url'), 3000);
+                            const downloadUrl = await withTimeout(getDownloadURL(imgRef), 3000);
+                            if (downloadUrl) {
+                                finalAfbeelding = downloadUrl;
+                            }
+                        }
                     } catch(imgErr) {
-                        console.warn("Storage upload afbeelding mislukt/timeout:", imgErr);
+                        // Storage upload faalt (bv. niet geautoriseerd of timeout); gecomprimeerde data URL (30-60KB) is perfect en past direct in Firestore!
                     }
                 }
+
+                newData.afbeelding = finalAfbeelding;
+
                 let finalPdfs = [];
                 if (pdfsData && Array.isArray(pdfsData)) {
                     for(let i = 0; i < pdfsData.length; i++) {
@@ -1764,21 +3954,32 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
                         const fileId = pdf.fileId || `pdf_${newData.id}_${Date.now()}_${i}`;
                         let chunkCount = pdf.totalChunks || 1;
 
-                        if(pdf.data && typeof pdf.data === 'string' && pdf.data.startsWith('data:')) {
+                        if (pdf.data && typeof pdf.data === 'string' && pdf.data.startsWith('data:')) {
                             // 1. Sla altijd op in lokale IndexedDB voor instant weergave
-                            await AttachmentStore.setFile(fileId, {
-                                fileId: fileId,
-                                naam: pdf.naam,
-                                grootte: pdf.grootte || '',
-                                type: pdf.type || 'application/pdf',
-                                data: pdf.data
-                            });
+                            if (typeof AttachmentStore !== 'undefined' && AttachmentStore.setFile) {
+                                try {
+                                    await AttachmentStore.setFile(fileId, {
+                                        fileId: fileId,
+                                        naam: pdf.naam,
+                                        grootte: pdf.grootte || '',
+                                        type: pdf.type || 'application/pdf',
+                                        data: pdf.data
+                                    });
+                                } catch(idbErr) {
+                                    console.warn("AttachmentStore setFile waarschuwing:", idbErr);
+                                }
+                            }
 
-                            // 2. Sla op in veilige Firestore chunks (ongeacht bestandsgrootte)
-                            chunkCount = await saveFileToCloudChunks(fileId, pdf.data);
+                            // 2. Sla op in Firestore chunks (met try-catch zodat eventuele chunk errors hoofdopslag nooit blokkeren)
+                            try {
+                                const cc = await saveFileToCloudChunks(fileId, pdf.data);
+                                if (cc > 0) chunkCount = cc;
+                            } catch(chunkErr) {
+                                console.warn("saveFileToCloudChunks fout:", chunkErr);
+                            }
                         }
 
-                        // Hoofddocument bevat slanke metadata (nooit meer dan enkele bytes)
+                        // Hoofddocument bevat slanke metadata
                         finalPdfs.push({
                             fileId: fileId,
                             naam: pdf.naam,
@@ -1788,14 +3989,22 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
                         });
                     }
                 }
-                const cloudDoc = { ...newData, pdfs: finalPdfs };
-                await withTimeout(setDoc(doc(db, "leskisten", newData.id.toString()), cloudDoc), 5000);
+                const cloudDoc = { ...newData, afbeelding: finalAfbeelding, pdfs: finalPdfs };
+                // Sla document betrouwbaar op zonder vroegtijdige timeout abort
+                await setDoc(doc(db, "leskisten", newData.id.toString()), cloudDoc);
+
+                // Haal ID definitief uit tombstones
+                verwijderdeMaterialen = verwijderdeMaterialen.filter(vm => vm !== String(newData.id));
+                localStorage.setItem('ww_verwijderde_materialen_v1', JSON.stringify(verwijderdeMaterialen));
                 
                 // Synchroniseer ook direct lokaal geheugen inclusief volledige bestanden
-                const idx = leskisten.findIndex(k => k.id == newData.id);
+                const idx = leskisten.findIndex(k => String(k.id) === String(newData.id));
                 if (idx > -1) {
-                    leskisten[idx] = { ...leskisten[idx], ...newData, pdfs: pdfsData };
+                    leskisten[idx] = { ...leskisten[idx], ...newData, afbeelding: finalAfbeelding, pdfs: pdfsData };
+                } else {
+                    leskisten.push({ ...newData, afbeelding: finalAfbeelding, pdfs: pdfsData });
                 }
+                leskisten.sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
                 slaDataOp();
                 if (window.renderReserveringsGrid) window.renderReserveringsGrid();
                 if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
@@ -1846,15 +4055,304 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
             }
         };
         window.deleteLesideeFromCloud = async function(id) { await deleteDoc(doc(db, "lesideeen", id.toString())); };
+        
+        window.saveElearningToCloud = async function(cursusData) {
+            if (!db) return;
+            try {
+                let finalThumb = cursusData.thumbnail || 'Verwonderlab.jpg';
+                if (finalThumb && finalThumb.startsWith('data:image') && typeof window.compressImage === 'function') {
+                    try {
+                        finalThumb = await window.compressImage(finalThumb, 500, 375, 0.65);
+                    } catch(e) {}
+                }
+
+                // Belangrijk: Firestore documenten hebben een harde limiet van 1.048.576 bytes (1MB).
+                // Comprimeer alle afbeeldingen in de lessen direct met canvas zodat ze compact (~25KB-35KB) zijn.
+                const lessenKopie = JSON.parse(JSON.stringify(cursusData.lessen || []));
+                for (let l = 0; l < lessenKopie.length; l++) {
+                    const les = lessenKopie[l];
+                    if (les && Array.isArray(les.activiteiten)) {
+                        for (let a = 0; a < les.activiteiten.length; a++) {
+                            const act = les.activiteiten[a];
+                            if (act && act.inhoudHtml && act.inhoudHtml.includes('data:image/')) {
+                                try {
+                                    const parser = new DOMParser();
+                                    const docH = parser.parseFromString(act.inhoudHtml, 'text/html');
+                                    const imgs = docH.querySelectorAll('img');
+                                    for (let m = 0; m < imgs.length; m++) {
+                                        const imgEl = imgs[m];
+                                        const src = imgEl.getAttribute('src');
+                                        if (src && src.startsWith('data:image/')) {
+                                            let compSrc = src;
+                                            if (typeof window.compressImage === 'function') {
+                                                try {
+                                                    // Behoud hoge resolutie (1440px) en 0.82 kwaliteit voor haarscherpe leesbare Canva screenshots
+                                                    compSrc = await window.compressImage(src, 1440, 1080, 0.82);
+                                                } catch(ce) {}
+                                            }
+                                            imgEl.setAttribute('src', compSrc);
+                                        }
+                                    }
+                                    act.inhoudHtml = docH.body.innerHTML;
+                                } catch(parseErr) {
+                                    console.warn("Fout bij optimaliseren afbeeldingen in les:", parseErr);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let docData = { 
+                    ...cursusData, 
+                    thumbnail: finalThumb, 
+                    lessen: lessenKopie,
+                    laatsteUpdate: new Date().toISOString()
+                };
+
+                let docBytes = new TextEncoder().encode(JSON.stringify(docData)).length;
+
+                // Als het document met haarscherpe afbeeldingen de Firestore 1MB grens nadert (> 800KB):
+                // Verlaag NIET de kwaliteit, maar splits afbeeldingen automatisch af naar 'elearning_media' in Firestore!
+                // Hierdoor blijven screenshots 100% scherp en blijft het hoofddocument veilig onder 100KB.
+                if (docBytes > 800000) {
+                    for (let l = 0; l < lessenKopie.length; l++) {
+                        const les = lessenKopie[l];
+                        if (les && Array.isArray(les.activiteiten)) {
+                            for (let a = 0; a < les.activiteiten.length; a++) {
+                                const act = les.activiteiten[a];
+                                if (act && act.inhoudHtml && act.inhoudHtml.includes('data:image/')) {
+                                    try {
+                                        const parser = new DOMParser();
+                                        const docH = parser.parseFromString(act.inhoudHtml, 'text/html');
+                                        const imgs = docH.querySelectorAll('img');
+                                        for (let m = 0; m < imgs.length; m++) {
+                                            const imgEl = imgs[m];
+                                            const src = imgEl.getAttribute('src');
+                                            if (src && src.startsWith('data:image/')) {
+                                                const mediaId = `elm_${cursusData.id}_${l}_${a}_${m}`;
+                                                try {
+                                                    await withTimeout(setDoc(doc(db, "elearning_media", mediaId), {
+                                                        id: mediaId,
+                                                        cursusId: String(cursusData.id),
+                                                        data: src,
+                                                        aangemaakt: new Date().toISOString()
+                                                    }), 6000);
+                                                    if (typeof AttachmentStore !== 'undefined' && AttachmentStore.setFile) {
+                                                        AttachmentStore.setFile(mediaId, { id: mediaId, data: src });
+                                                    }
+                                                    imgEl.setAttribute('src', `elearning-media:${mediaId}`);
+                                                    imgEl.setAttribute('data-media-id', mediaId);
+                                                } catch(mediaErr) {
+                                                    console.warn("Fout bij offloaden elearning media:", mediaErr);
+                                                }
+                                            }
+                                        }
+                                        act.inhoudHtml = docH.body.innerHTML;
+                                    } catch(e) {}
+                                }
+                            }
+                        }
+                    }
+                    docData.lessen = lessenKopie;
+                }
+
+                await withTimeout(setDoc(doc(db, "elearning", cursusData.id.toString()), docData), 10000);
+                verwijderdeElearning = verwijderdeElearning.filter(v => v !== String(cursusData.id));
+                localStorage.setItem('ww_verwijderde_elearning_v1', JSON.stringify(verwijderdeElearning));
+
+                // Werk lokale kopie en localStorage bij
+                cursusData.lessen = lessenKopie;
+                const cIdx = (elearningCursussen || []).findIndex(c => String(c.id) === String(cursusData.id));
+                if (cIdx > -1) {
+                    elearningCursussen[cIdx] = { ...elearningCursussen[cIdx], ...cursusData };
+                    slaDataOp();
+                }
+            } catch(err) {
+                console.error("Fout bij opslaan elearning in cloud:", err);
+                throw err;
+            }
+        };
+
+        window.deleteElearningFromCloud = async function(id) {
+            if (!db) return;
+            try {
+                await deleteDoc(doc(db, "elearning", id.toString())).catch(() => {});
+            } catch(err) {
+                console.warn("Fout bij verwijderen elearning uit cloud:", err);
+            }
+        };
+        window.deleteMateriaalFromCloud = async function(id, docId, targetKist) {
+            if (!db) return;
+            try {
+                const idStr = id != null ? id.toString() : '';
+                if (idStr) await deleteDoc(doc(db, "leskisten", idStr)).catch(() => {});
+                if (docId && docId !== idStr) await deleteDoc(doc(db, "leskisten", docId)).catch(() => {});
+                
+                const snap = await getDocs(collection(db, "leskisten"));
+                snap.forEach(d => {
+                    const data = d.data();
+                    const matchesId = data.id == id || String(data.id) === idStr || d.id === idStr || (docId && d.id === docId);
+                    if (matchesId) {
+                        deleteDoc(d.ref).catch(e => console.warn("Firestore deleteDoc leskist fout:", e));
+                    }
+                });
+            } catch(e) {
+                console.warn("Fout bij deleteMateriaalFromCloud:", e);
+            }
+        };
+        window.syncVerwijderdeItemsToCloud = async function() {
+            if (!db) return;
+            try {
+                // Synchroniseer uitsluitend echte IDs (nooit namen van materialen)
+                const schoneMaterialen = Array.from(new Set(verwijderdeMaterialen))
+                    .map(s => String(s).trim())
+                    .filter(s => /^\d+$/.test(s) || (/^[a-zA-Z0-9_-]{12,40}$/.test(s) && !s.includes(' ')));
+
+                await setDoc(doc(db, "instellingen", "verwijderde_items"), {
+                    verwijderdeReserveringen: Array.from(new Set(verwijderdeReserveringen)),
+                    verwijderdePeriodes: Array.from(new Set(verwijderdePeriodes)),
+                    verwijderdeMaterialen: schoneMaterialen,
+                    laatstBijgewerkt: new Date().toISOString()
+                }, { merge: true });
+            } catch(e) {
+                console.warn("Fout bij synchroniseren van verwijderde items naar Firestore:", e);
+            }
+        };
         window.savePeriodeToCloud = async function(newData) { await setDoc(doc(db, "periodes", newData.id.toString()), newData); };
-        window.deletePeriodeFromCloud = async function(id) { await deleteDoc(doc(db, "periodes", id.toString())); };
+        window.deletePeriodeFromCloud = async function(id, docId, pNum) {
+            if (!db) return;
+            try {
+                const idStr = id != null ? id.toString() : '';
+                if (idStr) await deleteDoc(doc(db, "periodes", idStr)).catch(() => {});
+                if (docId && docId !== idStr) await deleteDoc(doc(db, "periodes", docId)).catch(() => {});
+                if (pNum && String(pNum) !== idStr) await deleteDoc(doc(db, "periodes", String(pNum))).catch(() => {});
+                
+                const snap = await getDocs(collection(db, "periodes"));
+                snap.forEach(d => {
+                    const data = d.data();
+                    const docPNum = window.getPeriodeNummer(data);
+                    if (data.id == id || String(data.id) === idStr || d.id === idStr || (docId && d.id === docId) || (pNum && docPNum === pNum)) {
+                        deleteDoc(d.ref).catch(() => {});
+                    }
+                });
+            } catch(e) {
+                console.warn("Fout bij deletePeriodeFromCloud:", e);
+            }
+        };
         window.saveSchoolToCloud = async function(newData) { await setDoc(doc(db, "scholen", newData.id.toString()), newData); };
         window.deleteSchoolFromCloud = async function(id) { await deleteDoc(doc(db, "scholen", id.toString())); };
-        window.saveBeheerderToCloud = async function(newData) { await setDoc(doc(db, "beheerders", newData.id.toString()), newData); };
-        window.deleteBeheerderFromCloud = async function(id) { await deleteDoc(doc(db, "beheerders", id.toString())); };
-        window.addReserveringToCloud = async function(newData) { await setDoc(doc(db, "reserveringen", newData.id.toString()), newData); };
-        window.updateChecklistInCloud = async function(id, dataObj) { await setDoc(doc(db, "reserveringen", id.toString()), dataObj, { merge: true }); };
-        window.deleteReserveringFromCloud = async function(id) { await deleteDoc(doc(db, "reserveringen", id.toString())); };
+        window.saveBeheerderToCloud = async function(newData) {
+            const docKey = (newData.email || newData.id.toString()).toLowerCase().trim();
+            await setDoc(doc(db, "beheerders", docKey), newData);
+        };
+        window.deleteBeheerderFromCloud = async function(id, email) {
+            try { await deleteDoc(doc(db, "beheerders", id.toString())); } catch(e) {}
+            if (email) { try { await deleteDoc(doc(db, "beheerders", email.toLowerCase().trim())); } catch(e) {} }
+        };
+        function toFirestoreRestValue(val) {
+            if (val === null || val === undefined) return { nullValue: null };
+            if (typeof val === 'boolean') return { booleanValue: val };
+            if (typeof val === 'number') return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+            if (typeof val === 'string') return { stringValue: val };
+            if (Array.isArray(val)) return { arrayValue: { values: val.map(toFirestoreRestValue) } };
+            if (typeof val === 'object') {
+                const fields = {};
+                Object.keys(val).forEach(k => {
+                    if (val[k] !== undefined) fields[k] = toFirestoreRestValue(val[k]);
+                });
+                return { mapValue: { fields } };
+            }
+            return { stringValue: String(val) };
+        }
+
+        async function saveDocViaRestFallback(collectionName, docId, dataObj, mergeFields = null) {
+            if (!fbAuth || !fbAuth.currentUser) {
+                throw new Error("Je bent niet ingelogd bij Firebase.");
+            }
+            const idToken = await fbAuth.currentUser.getIdToken();
+            const fields = {};
+            const maskParams = [];
+            Object.keys(dataObj).forEach(k => {
+                if (dataObj[k] !== undefined) {
+                    fields[k] = toFirestoreRestValue(dataObj[k]);
+                    if (mergeFields) maskParams.push(`updateMask.fieldPaths=${encodeURIComponent(k)}`);
+                }
+            });
+            const queryStr = maskParams.length ? `?${maskParams.join('&')}` : '';
+            const url = `https://firestore.googleapis.com/v1/projects/verwonderlab-portaal/databases/(default)/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(String(docId))}${queryStr}`;
+            const resp = await fetch(url, {
+                method: 'PATCH',
+                headers: {
+                    'Authorization': `Bearer ${idToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ fields })
+            });
+            if (!resp.ok) {
+                const errText = await resp.text().catch(() => '');
+                throw new Error(`Firestore HTTP ${resp.status}: ${errText.slice(0, 150)}`);
+            }
+        }
+
+        window.addReserveringToCloud = async function(newData) {
+            if (!fbAuth || !fbAuth.currentUser) {
+                throw new Error("Je bent niet meer ingelogd bij Firebase. Ververs de pagina of log opnieuw in.");
+            }
+            const payload = {
+                ...newData,
+                aanvragerEmail: (newData.aanvragerEmail || '').trim().toLowerCase()
+            };
+            Object.keys(payload).forEach(k => {
+                if (payload[k] === undefined) delete payload[k];
+            });
+            const bezettingPayload = {
+                id: payload.id,
+                kist: payload.kist || '',
+                kistId: payload.kistId || null,
+                periodeId: payload.periodeId || null,
+                status: payload.status || 'In afwachting'
+            };
+            // Directe HTTPS REST-call (~150ms) zodat de SDK write-queue nooit blijft hangen
+            await withTimeout(saveDocViaRestFallback("reserveringen", payload.id.toString(), payload), 6000);
+            withTimeout(saveDocViaRestFallback("bezetting", payload.id.toString(), bezettingPayload), 5000).catch(() => {});
+        };
+        window.updateChecklistInCloud = async function(id, dataObj) {
+            await withTimeout(saveDocViaRestFallback("reserveringen", id.toString(), dataObj, true), 6000);
+            const bezPatch = {};
+            if (dataObj && typeof dataObj.status === 'string') bezPatch.status = dataObj.status;
+            if (dataObj && typeof dataObj.kist === 'string') bezPatch.kist = dataObj.kist;
+            if (dataObj && dataObj.kistId !== undefined) bezPatch.kistId = dataObj.kistId;
+            if (Object.keys(bezPatch).length > 0) {
+                withTimeout(saveDocViaRestFallback("bezetting", id.toString(), bezPatch, true), 5000).catch(() => {});
+            }
+        };
+        window.deleteReserveringFromCloud = async function(id, docId, targetRes) {
+            if (!db) return;
+            try {
+                const idStr = id != null ? id.toString() : '';
+                if (idStr) {
+                    await deleteDoc(doc(db, "reserveringen", idStr)).catch(() => {});
+                    await deleteDoc(doc(db, "bezetting", idStr)).catch(() => {});
+                }
+                if (docId && docId !== idStr) {
+                    await deleteDoc(doc(db, "reserveringen", docId)).catch(() => {});
+                    await deleteDoc(doc(db, "bezetting", docId)).catch(() => {});
+                }
+                
+                const snap = await getDocs(collection(db, "reserveringen"));
+                snap.forEach(d => {
+                    const data = d.data();
+                    const matchesId = data.id == id || String(data.id) === idStr || d.id === idStr || (docId && d.id === docId);
+                    const isTestDoc = data.id == 5014 || (data.leerkracht === 'Test' && data.aanvragerEmail === 'JHendriks@wonderwijs.nl');
+                    const matchesTarget = targetRes && targetRes.leerkracht && data.leerkracht === targetRes.leerkracht && data.kist === targetRes.kist && data.periodeId == targetRes.periodeId;
+                    if (matchesId || isTestDoc || matchesTarget) {
+                        deleteDoc(d.ref).catch(e => console.warn("Firestore deleteDoc fout:", e));
+                    }
+                });
+            } catch(e) {
+                console.warn("Fout bij deleteReserveringFromCloud:", e);
+            }
+        };
         window.deleteMeldingFromCloud = async function(id) { await deleteDoc(doc(db, "meldingen", id.toString())); };
         window.updateMeldingStatusInCloud = async function(id, status) { await setDoc(doc(db, "meldingen", id.toString()), {status: status}, {merge: true}); };
         window.saveFeedbackToCloud = async function(newData) { await setDoc(doc(db, "feedback", newData.id.toString()), newData); };
@@ -2025,10 +4523,26 @@ window.updateSidebarUserProfile = function() {
     `;
 };
 
+// Universele controle of de huidige gebruiker een beheerder is
+window.isCurrentAdmin = function() {
+    const huidigeEmail = (localStorage.getItem('ww_huidige_email') || '').toLowerCase().trim();
+    if (huidigeEmail && ['d.hollink@wonderwijs.nl', 'verwonderlab@wonderwijs.nl'].includes(huidigeEmail)) {
+        return true;
+    }
+    if (huidigeEmail && Array.isArray(beheerdersLijst) && beheerdersLijst.some(b => b.email && b.email.toLowerCase().trim() === huidigeEmail)) {
+        return true;
+    }
+    const beheerdersView = document.getElementById("beheerdersView");
+    if (beheerdersView && beheerdersView.style.display !== "none") {
+        return true;
+    }
+    return false;
+};
+window.isHuidigeGebruikerBeheerder = window.isCurrentAdmin;
+
 // Universele zichtbaarheidscontrole voor de Admin knop (alleen voor geverifieerde beheerders)
 window.updateAdminButtonVisibility = function() {
-    const huidigeEmail = (localStorage.getItem('ww_huidige_email') || '').toLowerCase().trim();
-    const isBeheerder = beheerdersLijst.some(b => b.email && b.email.toLowerCase().trim() === huidigeEmail);
+    const isBeheerder = window.isCurrentAdmin();
 
     // Alle admin login knoppen op de huidige pagina
     const adminButtons = document.querySelectorAll('#adminLoginBtn, .pill-btn.admin');
@@ -2049,23 +4563,53 @@ window.updateAdminButtonVisibility = function() {
             btn.onclick = () => window.checkAdminPassword();
             container.appendChild(btn);
         }
+    } else {
+        // Verwijder beheerders-DOM volledig voor normale gebruikers (geen security by obscurity)
+        const bv = document.getElementById('beheerdersView');
+        if (bv && bv.parentNode) {
+            if (!window._detachedBeheerdersView) window._detachedBeheerdersView = bv;
+            bv.parentNode.removeChild(bv);
+        }
     }
 };
 
 // Global functies voor beheerdersmodus (zonder wachtwoord, Microsoft SSO geautoriseerd)
-window.checkAdminPassword = function() {
+window.checkAdminPassword = async function() {
+    if (typeof window.isHuidigeGebruikerBeheerder === 'function' && !window.isHuidigeGebruikerBeheerder()) {
+        alert("⛔ Geen toegang: alleen geautoriseerde beheerders mogen het beheerdersdashboard openen.");
+        return;
+    }
     const leerkrachtView = document.getElementById("leerkrachtView");
-    const beheerdersView = document.getElementById("beheerdersView");
+    const mountEl = document.getElementById("beheerdersViewMount");
+    let beheerdersView = document.getElementById("beheerdersView");
 
-    // Als we niet op het dashboard zitten, navigeer naar index.html en open admin
-    if (!beheerdersView) {
+    // Als we niet op het dashboard (index.html) zitten, navigeer naar index.html en open admin
+    if (!beheerdersView && !mountEl) {
         sessionStorage.setItem('ww_open_admin', 'true');
-        window.location.href = 'index.html';
+        window.location.href = '/';
         return;
     }
 
+    // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
+    if (!beheerdersView && mountEl) {
+        try {
+            const resp = await fetch('admin-panel.html?v=20261130A');
+            if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
+            mountEl.innerHTML = await resp.text();
+            beheerdersView = document.getElementById("beheerdersView");
+        } catch (err) {
+            console.error("Fout bij laden admin-panel:", err);
+            alert("❌ Kan het beheerderspaneel nu niet laden. Ververs de pagina en probeer opnieuw.");
+            return;
+        }
+    }
+
+    if (!beheerdersView) return;
     if (leerkrachtView) leerkrachtView.style.display = "none";
     beheerdersView.style.display = "block";
+    if (typeof window.renderBeheerdersTabellen === "function") window.renderBeheerdersTabellen();
+    if (typeof window.laadEmailTemplatesInAdmin === "function") window.laadEmailTemplatesInAdmin();
+    if (typeof window.renderMenuBeheerTab === "function") window.renderMenuBeheerTab();
 
     const adminBtn = document.getElementById("adminLoginBtn");
     const adminLogoutBtn = document.getElementById("adminLogoutBtn");
@@ -2077,7 +4621,7 @@ window.checkAdminPassword = function() {
     if (pageTitle) pageTitle.innerText = "Beheerders Dashboard";
     if (userEmailSubtitle) {
         let huidigeEmail = localStorage.getItem('ww_huidige_email') || "";
-        userEmailSubtitle.innerHTML = `<span style="display: inline-flex; align-items: center; gap: 4px; color: #8CC63F; font-weight: 600;">🛡️ Beheerdersmodus &bull; Ingelogd als: ${huidigeEmail}</span>`;
+        userEmailSubtitle.innerHTML = `<span style="display: inline-flex; align-items: center; gap: 4px; color: #8CC63F; font-weight: 600;">🛡️ Beheerdersmodus &bull; Ingelogd als: ${escapeHtml(huidigeEmail)}</span>`;
     }
 };
 
@@ -2102,6 +4646,87 @@ window.logoutAdmin = function() {
     }
 };
 
+window.saveMenuConfigToCloud = async function(newConfig) {
+    localStorage.setItem('ww_menu_config_v1', JSON.stringify(newConfig));
+    const fdb = (typeof db !== 'undefined' && db) ? db : window.firestoreDb;
+    const fdoc = (typeof doc !== 'undefined' && doc) ? doc : window.firestoreDoc;
+    const fsetDoc = (typeof setDoc !== 'undefined' && setDoc) ? setDoc : window.firestoreSetDoc;
+    if (!fdb || !fdoc || !fsetDoc) return;
+    try {
+        const items = Object.values(newConfig).map(item => ({
+            id: item.id,
+            naam: item.naam,
+            icoon: item.icoon,
+            zichtbaar: item.zichtbaar !== false,
+            vergrendeld: !!item.vergrendeld,
+            beschrijving: item.beschrijving || ''
+        }));
+        await fsetDoc(fdoc(fdb, "instellingen", "menu_config"), {
+            items: items,
+            configJson: JSON.stringify(newConfig),
+            bijgewerktOp: new Date().toISOString()
+        });
+        console.log("Menu config succesvol gesynchroniseerd in cloud!");
+    } catch(err) {
+        console.warn("Fout bij opslaan menu config in cloud:", err);
+    }
+};
+
+window.saveUserElearningProgressToCloud = async function(email, progress, cursusId, lesId, actId, actTitle) {
+    const userEmail = (email || localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+    if (!userEmail) return;
+    const veiligId = userEmail.replace(/[@.]/g, '_');
+    const userName = localStorage.getItem('ww_huidige_leerkracht') || 'Leerkracht';
+    const userSchool = localStorage.getItem('ww_standaard_school') || 'Wonderwijs';
+    const activeProgress = progress || elearningProgress || {};
+    const completedKeys = Object.keys(activeProgress).filter(k => activeProgress[k] === true);
+
+    const fdb = (typeof db !== 'undefined' && db) ? db : window.firestoreDb;
+    const fdoc = (typeof doc !== 'undefined' && doc) ? doc : window.firestoreDoc;
+    const fsetDoc = (typeof setDoc !== 'undefined' && setDoc) ? setDoc : window.firestoreSetDoc;
+    if (!fdb || !fdoc || !fsetDoc) return;
+
+    const payload = {
+        email: userEmail,
+        naam: userName,
+        school: userSchool,
+        voortgang: activeProgress,
+        voltooideActiviteiten: completedKeys,
+        aantalVoltooid: completedKeys.length,
+        laatsteActiviteit: {
+            cursusId: cursusId || null,
+            lesId: lesId || null,
+            actId: actId || null,
+            titel: actTitle || (window._activePlayerInfo && window._activePlayerInfo.act ? window._activePlayerInfo.act.titel : null),
+            tijdstip: new Date().toISOString()
+        },
+        laatsteUpdate: new Date().toISOString()
+    };
+
+    try {
+        await fsetDoc(fdoc(fdb, "voortgang_elearning", veiligId), payload, { merge: true });
+    } catch(e) {
+        console.warn("Fout bij opslaan voortgang_elearning cloud:", e);
+    }
+};
+
+window.pasMenuZichtbaarheidToe = function() {
+    // Menu-zichtbaarheid functie is conform verzoek uitgeschakeld: alle menu-items zijn altijd zichtbaar
+    document.querySelectorAll('.badge-menu-hidden').forEach(b => b.remove());
+    document.querySelectorAll('.sidebar .menu .menu-item, .bottom-nav-item').forEach(el => {
+        el.style.removeProperty('display');
+        el.style.removeProperty('opacity');
+    });
+};
+
+window.toggleMenuZichtbaarheid = async function(pageId) {
+    // Uitgeschakeld conform gebruikersverzoek
+};
+
+window.renderMenuBeheerTab = function() {
+    // Uitgeschakeld conform gebruikersverzoek
+};
+
 window.initMobileNavigation = function() {
     // 1. Verwijder eventuele oude menu-knoppen (overbodig door vaste navigatiebalk)
     const existingToggle = document.getElementById('mobileMenuToggleBtn');
@@ -2115,35 +4740,36 @@ window.initMobileNavigation = function() {
         bottomNav.className = 'mobile-bottom-nav';
         
         const path = window.location.pathname.toLowerCase();
-        const isDashboard = path.endsWith('index.html') || path.endsWith('/') || path === '';
-        const isReserveren = path.endsWith('reserveren.html');
-        const isLesideeen = path.endsWith('lesideeen.html');
-        const isLeerlijnen = path.endsWith('leerlijnen.html');
-        const isHandreiking = path.endsWith('handreiking.html');
-        const isProfiel = path.endsWith('profiel.html');
+        const isDashboard = path.endsWith('/') || path.endsWith('/') || path === '';
+        const isReserveren = path.endsWith('/reserveren');
+        const isElearning = path.endsWith('/elearning');
+        const isLesideeen = path.endsWith('/lesideeen');
+        const isLeerlijnen = path.endsWith('/leerlijnen');
+        const isHandreiking = path.endsWith('/handreiking');
+        const isProfiel = path.endsWith('/profiel');
 
         bottomNav.innerHTML = `
-            <a href="index.html" class="bottom-nav-item ${isDashboard ? 'active' : ''}">
+            <a href="/" class="bottom-nav-item ${isDashboard ? 'active' : ''}">
                 <span class="nav-icon">🏠</span>
                 <span class="nav-label">Home</span>
             </a>
-            <a href="reserveren.html" class="bottom-nav-item ${isReserveren ? 'active' : ''}">
+            <a href="/reserveren" class="bottom-nav-item ${isReserveren ? 'active' : ''}">
                 <span class="nav-icon">📅</span>
                 <span class="nav-label">Reserveren</span>
             </a>
-            <a href="leerlijnen.html" class="bottom-nav-item ${isLeerlijnen ? 'active' : ''}">
+            <a href="/elearning" class="bottom-nav-item ${isElearning ? 'active' : ''}">
+                <span class="nav-icon">🎓</span>
+                <span class="nav-label">E-Learning</span>
+            </a>
+            <a href="/leerlijnen" class="bottom-nav-item ${isLeerlijnen ? 'active' : ''}">
                 <span class="nav-icon">🎯</span>
                 <span class="nav-label">Leerlijnen</span>
             </a>
-            <a href="handreiking.html" class="bottom-nav-item ${isHandreiking ? 'active' : ''}">
-                <span class="nav-icon">📖</span>
-                <span class="nav-label">Handreiking</span>
-            </a>
-            <a href="lesideeen.html" class="bottom-nav-item ${isLesideeen ? 'active' : ''}">
+            <a href="/lesideeen" class="bottom-nav-item ${isLesideeen ? 'active' : ''}">
                 <span class="nav-icon">💡</span>
                 <span class="nav-label">Lesideeën</span>
             </a>
-            <a href="profiel.html" class="bottom-nav-item ${isProfiel ? 'active' : ''}">
+            <a href="/profiel" class="bottom-nav-item ${isProfiel ? 'active' : ''}">
                 <span class="nav-icon">👤</span>
                 <span class="nav-label">Profiel</span>
             </a>
@@ -2155,6 +4781,9 @@ window.initMobileNavigation = function() {
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.initMobileNavigation === "function") {
         window.initMobileNavigation();
+    }
+    if (typeof window.pasMenuZichtbaarheidToe === "function") {
+        window.pasMenuZichtbaarheidToe();
     }
 
     const vereistDomein = (window.AUTH_CONFIG && window.AUTH_CONFIG.allowedDomain) ? window.AUTH_CONFIG.allowedDomain.toLowerCase() : "@wonderwijs.nl";
@@ -2177,8 +4806,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if(!item.classList.contains('logout')) {
             item.classList.remove('active'); 
             const itemPage = item.getAttribute('href');
-            // Zorg dat 'index.html' ook matcht als er geen bestandsnaam in de URL staat
-            if (itemPage === currentPage || (currentPage === '' && itemPage === 'index.html')) {
+            // Zorg dat '/' ook matcht als er geen bestandsnaam in de URL staat
+            if (itemPage === currentPage || (currentPage === '' && itemPage === '/')) {
                 item.classList.add('active'); 
             }
         }
@@ -2188,7 +4817,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(typeof window.updateAftelkalender === "function") window.updateAftelkalender();
 
     // Specifieke check voor profiel pagina
-    if(window.location.pathname.includes('profiel.html') || document.getElementById('profielStandaardSchool')) {
+    if(window.location.pathname.includes('/profiel') || document.getElementById('profielStandaardSchool')) {
         if(typeof window.laadProfielPagina === "function") window.laadProfielPagina();
     }
 
@@ -2198,7 +4827,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.title = 'Terug naar Dashboard';
         el.onclick = (e) => {
             e.stopPropagation();
-            window.location.href = 'index.html';
+            window.location.href = '/';
         };
     });
 
@@ -2234,7 +4863,7 @@ window.renderMijnReserveringen = function() {
             <div style="font-size: 28px; margin-bottom: 8px;">📦</div>
             <p style="color: var(--slate-600); font-size: 14px; font-weight: 600; margin: 0 0 6px 0;">Geen actieve reserveringen</p>
             <p style="color: var(--slate-400); font-size: 12.5px; margin: 0 0 16px 0;">Kies een leskist of digitaal leermiddel voor jouw klas.</p>
-            <a href="reserveren.html" class="pill-btn pill-btn-primary" style="display: inline-flex; font-size: 12.5px; padding: 8px 18px;">
+            <a href="/reserveren" class="pill-btn pill-btn-primary" style="display: inline-flex; font-size: 12.5px; padding: 8px 18px;">
                 <span>Bekijk leskisten & reserveer</span>
                 <span class="pill-arrow">→</span>
             </a>
@@ -2251,8 +4880,9 @@ window.renderMijnReserveringen = function() {
             return `
             <div class="task-item" style="border-left: 4px solid ${statusColor};">
                 <div class="task-info">
-                    <strong>${r.kist}</strong>
-                    <span>Periode: ${periode ? periode.naam : 'Lopend schooljaar'} • Wonderwijs</span>
+                    <strong>${escapeHtml(r.kist)}</strong>
+                    <span>Periode: ${escapeHtml(periode ? periode.naam : 'Lopend schooljaar')} • Wonderwijs</span>
+                    ${(r.opmerking || r.toelichting) ? `<span style="font-size: 11.5px; color: #92400e; background: #fef3c7; border: 1px solid #fde68a; padding: 2px 7px; border-radius: 6px; display: inline-block; margin-top: 4px;">💬 <em>"${escapeHtml(r.opmerking || r.toelichting)}"</em></span>` : ''}
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span style="background: ${statusBg}; color: ${statusColor}; border: 1px solid ${statusBorder}; font-size: 11.5px; padding: 4px 10px; border-radius: var(--radius-full); font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
@@ -2284,16 +4914,42 @@ window.renderReserveringsGrid = function() {
         return;
     }
 
+    // Automatisch op alfabetische volgorde (A t/m Z)
+    gefilterd.sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+
     container.style.display = "grid";
-    container.style.gridTemplateColumns = "repeat(auto-fill, minmax(300px, 1fr))";
+    container.style.gridTemplateColumns = "repeat(auto-fill, minmax(260px, 1fr))";
     container.style.gap = "20px";
     
     container.innerHTML = gefilterd.map(kist => {
         let isKapot = kist.beschikbaar === false;
         let isFav = mijnFavorieten.includes(kist.id);
         
+        // Controleer beschikbaarheid over de officiële periodes uit het beheerderssysteem
+        const checkPeriodes = (typeof periodes !== 'undefined' && Array.isArray(periodes) && periodes.length > 0) 
+            ? periodes 
+            : defaultWonderwijsPeriodes;
+        const bezettePeriodesCount = checkPeriodes.filter(p => typeof window.isKistGereserveerdInPeriode === 'function' && window.isKistGereserveerdInPeriode(kist.naam, p.id, kist.id)).length;
+        const isVolledigBezet = checkPeriodes.length > 0 && bezettePeriodesCount === checkPeriodes.length;
+        const vrijePeriodesCount = Math.max(0, checkPeriodes.length - bezettePeriodesCount);
+
+        let statusBadgeHtml = '';
+        if (isKapot) {
+            statusBadgeHtml = `<div style="margin-bottom: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #dc2626; background: #fef2f2; border: 1px solid #fecaca; padding: 3px 9px; border-radius: 20px; width: fit-content;">⚠️ In reparatie</div>`;
+        } else if (isVolledigBezet) {
+            statusBadgeHtml = `<div style="margin-bottom: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 3px 9px; border-radius: 20px; width: fit-content;">🔒 Alle periodes volgeboekt</div>`;
+        } else if (bezettePeriodesCount > 0) {
+            statusBadgeHtml = `<div style="margin-bottom: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: #475569; background: #f8fafc; border: 1px solid #cbd5e1; padding: 3px 9px; border-radius: 20px; width: fit-content;">📅 ${vrijePeriodesCount} van ${checkPeriodes.length} periodes vrij</div>`;
+        } else {
+            statusBadgeHtml = `<div style="margin-bottom: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 3px 9px; border-radius: 20px; width: fit-content;">✅ Beschikbaar</div>`;
+        }
+
         let hartjeHtml = `<div onclick="window.toggleFavoriet(${kist.id}, event)" style="position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.9); border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.1); z-index: 10;">${isFav ? '❤️' : '🤍'}</div>`;
-        let actieHtml = isKapot ? `<div style="color: #E74C3C; font-weight: bold; font-size: 13px; margin-top: auto; padding-top: 15px;">⚠️ Tijdelijk in reparatie</div>` : `<button class="btn-submit" style="margin-top: auto; background: #3e2723; color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%;">Informatie &amp; Reserveren</button>`;
+        let actieHtml = isKapot 
+            ? `<div style="color: #E74C3C; font-weight: bold; font-size: 13px; margin-top: auto; padding-top: 15px;">⚠️ Tijdelijk in reparatie</div>` 
+            : isVolledigBezet
+                ? `<button class="btn-submit" style="margin-top: auto; background: #64748b; color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%;">Bekijk details (Volgeboekt)</button>`
+                : `<button class="btn-submit" style="margin-top: auto; background: #3e2723; color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%;">Informatie &amp; Reserveren</button>`;
         let clickEvent = isKapot ? `` : `onclick="window.openLeskistInfo(${kist.id})"`;
         let styling = isKapot ? `opacity: 0.6; cursor: not-allowed;` : `cursor: pointer;`;
         let imgSource = kist.afbeelding && kist.afbeelding.startsWith('data:image') ? kist.afbeelding : (kist.afbeelding || defaultImg);
@@ -2310,20 +4966,21 @@ window.renderReserveringsGrid = function() {
         }
 
         return `
-        <div class="leskist-card" ${clickEvent} style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; position: relative; transition: transform 0.2s ease; ${styling}">
+        <div class="leskist-card" ${clickEvent} style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; position: relative; -webkit-backface-visibility: hidden; backface-visibility: hidden; transform: translateZ(0); ${styling}">
             ${hartjeHtml}
             <div style="height: 160px; overflow: hidden; flex-shrink: 0;">
                 <img src="${imgSource}" alt="${kist.naam}" style="width: 100%; height: 100%; object-fit: cover;">
             </div>
             <div style="padding: 20px; display: flex; flex-direction: column; flex-grow: 1;">
                 <h3 style="margin-top: 0; font-size: 18px; color: #1e293b; margin-bottom: 5px;">${kist.naam}</h3>
-                <p style="font-size: 13px; color: #64748b; margin-bottom: 10px;">${kist.tag}</p>
+                <p style="font-size: 13px; color: #64748b; margin-bottom: 8px;">${kist.tag}</p>
+                ${statusBadgeHtml}
                 ${pdfBadgeHtml}
                 ${actieHtml}
             </div>
         </div>`;
     }).join('');
-    if (typeof window.checkUrlReservationParam === "function") {
+    if (typeof window.checkUrlReservationParam === "function" && !window._hasCheckedUrlParam) {
         window.checkUrlReservationParam();
     }
 };
@@ -2346,7 +5003,7 @@ window.openLesModal = function(id) {
     const kist = window.vindKistVoorIdee(idee);
     const kistNaam = kist ? kist.naam : (idee.kistNaam || window.detecteerKistNaam(idee.titel, idee.beschrijving));
     const kistIdParam = (kist && kist.id) ? (kist.id || encodeURIComponent(kist.naam)) : encodeURIComponent(kistNaam);
-    const reserveerUrl = `reserveren.html?kist=${encodeURIComponent(kistIdParam)}`;
+    const reserveerUrl = `/reserveren?kist=${encodeURIComponent(kistIdParam)}`;
 
     const titleEl = document.getElementById('lesModalTitle');
     if (titleEl) titleEl.innerText = idee.titel;
@@ -2562,9 +5219,11 @@ window.openLesModal = function(id) {
 };
 
 window.checkUrlReservationParam = function() {
+    if (window._hasCheckedUrlParam) return;
     const params = new URLSearchParams(window.location.search);
     const kistParam = params.get('kist');
     if (!kistParam || !leskisten || leskisten.length === 0) return;
+    window._hasCheckedUrlParam = true;
 
     const term = decodeURIComponent(kistParam).toLowerCase().trim();
     const gevonden = leskisten.find(k => 
@@ -2648,7 +5307,7 @@ window.renderLesideeenGrid = function() {
             if (moeilijkheid.includes("Beginner") || bouwBadge.includes("1-2") || bouwBadge.includes("3-4")) diffClass = "beginner";
             else if (moeilijkheid.includes("Uitdagend") || bouwBadge.includes("7-8")) diffClass = "uitdagend";
 
-            const reserveerUrl = `reserveren.html?kist=${encodeURIComponent(kistNaam)}`;
+            const reserveerUrl = `/reserveren?kist=${encodeURIComponent(kistNaam)}`;
             const detailId = `lesbrief-detail-${idee.id}`;
 
             gridHtml += `
@@ -2691,13 +5350,35 @@ window.renderLesideeenGrid = function() {
     container.innerHTML = filterHtml + gridHtml;
 };
 
+window.formatteerAanvraagTijdstip = function(r) {
+    if (!r) return '';
+    const nlOptsDateTime = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+    const nlOptsDateOnly = { day: 'numeric', month: 'short', year: 'numeric' };
+
+    if (r.aangevraagdOp && typeof r.aangevraagdOp === 'string' && r.aangevraagdOp.includes('T')) {
+        const d = new Date(r.aangevraagdOp);
+        if (!isNaN(d.getTime())) return d.toLocaleDateString('nl-NL', nlOptsDateTime);
+    }
+    const numId = Number(r.id);
+    if (!isNaN(numId) && numId > 1600000000000 && numId < 2500000000000) {
+        const d = new Date(numId);
+        if (!isNaN(d.getTime())) return d.toLocaleDateString('nl-NL', nlOptsDateTime);
+    }
+    if (r.aangevraagdOp) {
+        const d = new Date(r.aangevraagdOp);
+        if (!isNaN(d.getTime())) return d.toLocaleDateString('nl-NL', nlOptsDateOnly);
+        return String(r.aangevraagdOp);
+    }
+    return '';
+};
+
 window.renderBeheerdersTabellen = function() {
     const periodesBody = document.getElementById('adminPeriodsBody');
     if (periodesBody) {
         periodesBody.innerHTML = periodes.map(p => `<tr>
             <td style="padding: 14px 18px;"><strong>${p.naam}</strong></td>
-            <td style="padding: 14px 18px; color: #475569;">${p.start}</td>
-            <td style="padding: 14px 18px; color: #475569;">${p.eind}</td>
+            <td style="padding: 14px 18px; color: #475569;">${window.formatteerDatumNL(p.start)}</td>
+            <td style="padding: 14px 18px; color: #475569;">${window.formatteerDatumNL(p.eind)}</td>
             <td style="text-align: right; padding: 14px 18px; white-space: nowrap;">
                 <button class="btn-table-edit" onclick="window.openPeriodeModal(${p.id})">✏️ Bewerken</button>
                 <button class="btn-table-delete" onclick="window.deletePeriode(${p.id})">🗑️ Verwijderen</button>
@@ -2722,9 +5403,9 @@ window.renderBeheerdersTabellen = function() {
             gebruikersBody.innerHTML = `<tr><td colspan="2" style="text-align: center; padding: 25px; color: #64748b;">Nog geen extra beheerders toegevoegd.</td></tr>`;
         } else {
             gebruikersBody.innerHTML = beheerdersLijst.map(b => `<tr>
-                <td style="padding: 14px 18px; font-family: monospace; font-size: 13.5px;"><strong>${b.email}</strong></td>
+                <td style="padding: 14px 18px; font-family: monospace; font-size: 13.5px;"><strong>${escapeHtml(b.email)}</strong></td>
                 <td style="text-align: right; padding: 14px 18px; white-space: nowrap;">
-                    <button class="btn-table-delete" onclick="window.verwijderBeheerder(${b.id})">🗑️ Rechten Intrekken</button>
+                    <button class="btn-table-delete" onclick="window.verwijderBeheerder(${Number(b.id)})">🗑️ Rechten Intrekken</button>
                 </td>
             </tr>`).join('');
         }
@@ -2738,7 +5419,7 @@ window.renderBeheerdersTabellen = function() {
             const huidigeVal = filterPeriodeSelect.value;
             filterPeriodeSelect.innerHTML = '<option value="Alle">Alle Periodes</option>';
             periodes.forEach(p => {
-                filterPeriodeSelect.innerHTML += `<option value="${p.id}">${p.naam} (${p.start} t/m ${p.eind})</option>`;
+                filterPeriodeSelect.innerHTML += `<option value="${p.id}">${p.naam} (${window.formatteerDatumNL(p.start)} t/m ${window.formatteerDatumNL(p.eind)})</option>`;
             });
             if (huidigeVal) filterPeriodeSelect.value = huidigeVal;
         }
@@ -2779,9 +5460,20 @@ window.renderBeheerdersTabellen = function() {
                 const docentNaam = (r.leerkracht || '').toLowerCase();
                 const docentMail = (r.aanvragerEmail || '').toLowerCase();
                 const schoolNaam = (r.school || '').toLowerCase();
-                matchZoek = kistNaam.includes(zoekTerm) || docentNaam.includes(zoekTerm) || docentMail.includes(zoekTerm) || schoolNaam.includes(zoekTerm);
+                const opmTekst = (r.opmerking || r.toelichting || '').toLowerCase();
+                matchZoek = kistNaam.includes(zoekTerm) || docentNaam.includes(zoekTerm) || docentMail.includes(zoekTerm) || schoolNaam.includes(zoekTerm) || opmTekst.includes(zoekTerm);
             }
             return matchP && matchStatus && matchSchool && matchZoek;
+        });
+
+        // Sorteer altijd synchroon volgens de periodes uit het beheerderssysteem (Periode 1 t/m 8)
+        gefilterdeReserveringen.sort((a, b) => {
+            const pA = window.vindPeriode(a);
+            const pB = window.vindPeriode(b);
+            const idA = parseInt(pA ? pA.id : a.periodeId) || 999;
+            const idB = parseInt(pB ? pB.id : b.periodeId) || 999;
+            if (idA !== idB) return idA - idB;
+            return (a.kist || '').localeCompare(b.kist || '', 'nl');
         });
 
         // Werk aantal tekst bij
@@ -2800,7 +5492,7 @@ window.renderBeheerdersTabellen = function() {
                 const periode = window.vindPeriode(r);
                 const periodeNaam = (periode && periode.naam) ? periode.naam : (r.periode || r.periodeNaam || `Periode ${r.periodeId || ''} schooljaar 2026/2027`);
                 const periodeDatumSub = (periode && periode.start && periode.eind)
-                    ? `<div style="font-size: 11.5px; color: #64748b; margin-top: 3px;">${periode.start} t/m ${periode.eind}</div>`
+                    ? `<div style="font-size: 11.5px; color: #475569; margin-top: 4px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 4px;"><span>🗓️</span> <span>${window.formatteerDatumNL(periode.start)} t/m ${window.formatteerDatumNL(periode.eind)}</span></div>`
                     : '';
                 let statusHTML = '';
                 
@@ -2841,18 +5533,31 @@ window.renderBeheerdersTabellen = function() {
                     }
                 }
                 
-                let actieMenuHTML = `<button class="btn-table-delete-icon" title="Reservering verwijderen" onclick="window.actieReserveringVerwijderen(${r.id}, event)">🗑️</button>`;
+                let actieMenuHTML = `
+                    <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                        <button type="button" class="btn-table-print-icon" title="Printkaartje maken voor deze reservering" onclick="window.printReserveringsKaartjes(${r.id}, event)" style="background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 14px; transition: all 0.2s ease;">🏷️</button>
+                        <button type="button" class="btn-table-edit-icon" title="Reservering bewerken" onclick="window.openBewerkReserveringModal(${r.id}, event)" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 14px; transition: all 0.2s ease;">✏️</button>
+                        <button type="button" class="btn-table-delete-icon" title="Reservering definitief verwijderen" onclick="window.actieReserveringVerwijderen(${r.id}, event)" style="background: #fee2e2; border: 1.5px solid #fecaca; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 14px; transition: all 0.2s ease;">🗑️</button>
+                    </div>
+                `;
                 
-                const docentNaam = r.leerkracht || "Onbekende leerkracht";
+                const docentNaam = escapeHtml(r.leerkracht || "Onbekende leerkracht");
                 const docentEmail = r.aanvragerEmail 
-                    ? `<div style="font-size: 12px; color: #64748b; margin-top: 3px;"><a href="mailto:${r.aanvragerEmail}" style="color: #64748b; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; word-break: break-all;">✉️ ${r.aanvragerEmail}</a></div>` 
+                    ? `<div style="font-size: 12px; color: #64748b; margin-top: 3px;"><a href="mailto:${escapeHtml(r.aanvragerEmail)}" style="color: #64748b; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; word-break: break-all;">✉️ ${escapeHtml(r.aanvragerEmail)}</a></div>` 
                     : `<div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">(Geen e-mailadres)</div>`;
                 const schoolBadge = r.school 
-                    ? `<div style="font-size: 12px; color: #334155; margin-top: 4px; font-weight: 600;">🏫 ${r.school}</div>` 
+                    ? `<div style="font-size: 12px; color: #334155; margin-top: 4px; font-weight: 600;">🏫 ${escapeHtml(r.school)}</div>` 
                     : '';
-                const opmerkingTekst = r.opmerking || r.toelichting || '';
-                const opmerkingBadge = opmerkingTekst && opmerkingTekst !== '-'
-                    ? `<div style="font-size: 11.5px; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 6px; margin-top: 5px; display: inline-block;">💬 ${opmerkingTekst}</div>` 
+                const aanvraagTijd = window.formatteerAanvraagTijdstip(r);
+                const aanvraagBadge = aanvraagTijd
+                    ? `<div style="margin-top: 5px;"><span style="font-size: 11px; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; padding: 2px 7px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;" title="Datum en tijd waarop de reservering is aangemaakt">🕒 Gereserveerd op: <strong style="color:#475569;">${escapeHtml(aanvraagTijd)}</strong></span></div>`
+                    : '';
+                const opmerkingTekst = (r.opmerking || r.toelichting || '').trim();
+                const opmerkingBadge = (opmerkingTekst && opmerkingTekst !== '-')
+                    ? `<div style="margin-top: 6px; background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 8px; padding: 6px 10px; font-size: 12px; color: #78350f; line-height: 1.4; max-width: 320px; word-break: break-word;">
+                        <span style="font-weight: 700; display: inline-flex; align-items: center; gap: 4px; color: #92400e;">💬 Opmerking leerkracht:</span>
+                        <div style="margin-top: 2px; color: #451a03; font-style: italic;">"${escapeHtml(opmerkingTekst)}"</div>
+                    </div>` 
                     : '';
                 
                 let leerkrachtWeergave = `
@@ -2860,6 +5565,7 @@ window.renderBeheerdersTabellen = function() {
                         <strong style="color: #0f172a; font-size: 14px;">${docentNaam}</strong>
                         ${docentEmail}
                         ${schoolBadge}
+                        ${aanvraagBadge}
                         ${opmerkingBadge}
                     </div>
                 `;
@@ -2874,9 +5580,11 @@ window.renderBeheerdersTabellen = function() {
                         <span class="mobile-col-label">Leerkracht &amp; Locatie</span>
                         ${leerkrachtWeergave}
                     </td>
-                    <td class="res-col-periode" style="vertical-align: top; padding: 14px 16px;">
+                    <td class="res-col-periode" style="vertical-align: top; padding: 14px 16px; min-width: 190px;">
                         <span class="mobile-col-label">Uitleenperiode</span>
-                        <div style="font-size: 13.5px; color: #0f172a; font-weight: 700;">📅 ${periodeNaam}</div>
+                        <div style="font-size: 13px; color: #0f172a; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; background: #f8fafc; border: 1.5px solid #cbd5e1; padding: 4px 10px; border-radius: 8px;">
+                            <span>📅</span> <span>${periodeNaam}</span>
+                        </div>
                         ${periodeDatumSub}
                     </td>
                     <td class="res-col-status" style="vertical-align: top; padding: 14px 16px;">
@@ -2894,7 +5602,8 @@ window.renderBeheerdersTabellen = function() {
 
     const leskistenBody = document.getElementById('adminLeskistenBody');
     if (leskistenBody) {
-        leskistenBody.innerHTML = leskisten.map(kist => {
+        const gesorteerdeKisten = [...leskisten].sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+        leskistenBody.innerHTML = gesorteerdeKisten.map(kist => {
             let statusBadge = kist.beschikbaar === false 
                 ? `<span style="background: rgba(239, 68, 68, 0.1); color: #dc2626; border: 1px solid rgba(239,68,68,0.25); padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;">In reparatie</span>` 
                 : `<span style="background: rgba(140, 198, 63, 0.12); color: var(--ww-green-dark); border: 1px solid rgba(140, 198, 63, 0.3); padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;">Actief</span>`;
@@ -2933,7 +5642,67 @@ window.renderBeheerdersTabellen = function() {
             }).join('');
         }
     }
+
+    const elearningBody = document.getElementById('adminElearningBody');
+    if (elearningBody) {
+        const schoneCursussen = (elearningCursussen || []).filter(c => c && String(c.id) !== '102' && !(c.titel === "Canva voor onderwijs: Hoe begin je met creëren met Canva?" && (!c.lessen || c.lessen.length === 0)));
+        if (schoneCursussen.length === 0) {
+            elearningBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:25px;">Nog geen e-learning modules toegevoegd. Klik op 'Nieuwe cursus toevoegen' om te beginnen.</td></tr>`;
+        } else {
+            elearningBody.innerHTML = schoneCursussen.map(cursus => {
+                let thumbSrc = cursus.thumbnail && cursus.thumbnail.startsWith('data:image') ? cursus.thumbnail : (cursus.thumbnail || 'Verwonderlab.jpg');
+                const isZichtbaar = cursus.zichtbaar !== false;
+                return `<tr>
+                    <td style="padding: 10px 16px;">
+                        <img src="${thumbSrc}" style="width: 55px; height: 38px; object-fit: cover; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.06);">
+                    </td>
+                    <td style="padding: 10px 16px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <strong>${escapeHtml(cursus.titel || 'Naamloos')}</strong>
+                            ${!isZichtbaar ? `<span class="badge-draft-pill">👁️‍🗨️ Concept (Verborgen)</span>` : ''}
+                        </div>
+                        ${cursus.auteur ? `<span style="font-size:11.5px; color:#64748b;">${escapeHtml(cursus.auteur)}</span>` : ''}
+                    </td>
+                    <td style="padding: 10px 16px;">
+                        <span style="font-size: 11.5px; background: #f1f5f9; color: #475569; padding: 3px 8px; border-radius: 6px; font-weight: 600;">${escapeHtml(cursus.categorie || 'Algemeen')}</span>
+                    </td>
+                    <td style="padding: 10px 16px; font-size: 12.5px; color: #334155;">${escapeHtml(cursus.niveau || 'Alle niveaus')}</td>
+                    <td style="padding: 10px 16px; font-size: 12.5px; color: #334155;">⏱️ ${escapeHtml(cursus.duur || '-')}</td>
+                    <td style="text-align: right; padding: 10px 16px; white-space: nowrap;">
+                        <button type="button" class="btn-table-visibility ${isZichtbaar ? 'visible' : 'hidden'}" onclick="window.toggleElearningZichtbaarheid(${cursus.id}, event)" title="${isZichtbaar ? 'Nu zichtbaar voor leerkrachten (klik om te verbergen)' : 'Nu verborgen voor leerkrachten (klik om zichtbaar te maken)'}">
+                            ${isZichtbaar ? '👁️ Zichtbaar' : '👁️‍🗨️ Verborgen'}
+                        </button>
+                        <button class="btn-table-edit" onclick="window.openElearningModal(${cursus.id})">✏️ Bewerken</button>
+                        <button class="btn-table-delete" onclick="window.deleteElearning(${cursus.id})">🗑️ Verwijderen</button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+    }
 }
+
+window.toggleElearningZichtbaarheid = async function(id, evt) {
+    if (evt) evt.stopPropagation();
+    const cursus = (elearningCursussen || []).find(c => String(c.id) === String(id));
+    if (!cursus) return;
+
+    cursus.zichtbaar = cursus.zichtbaar === false ? true : false;
+    cursus.laatsteUpdate = new Date().toISOString();
+
+    slaDataOp();
+    if (typeof window.renderBeheerdersTabellen === "function") window.renderBeheerdersTabellen();
+    if (typeof window.renderElearningGrid === "function") window.renderElearningGrid();
+
+    if (typeof window.toonToastFeedback === 'function') {
+        window.toonToastFeedback(cursus.zichtbaar ? '👁️ Cursus is nu zichtbaar voor leerkrachten!' : '👁️‍🗨️ Cursus is nu verborgen voor leerkrachten (concept)');
+    } else {
+        alert(cursus.zichtbaar ? '👁️ De cursus is nu zichtbaar voor leerkrachten!' : '👁️‍🗨️ De cursus is nu verborgen voor leerkrachten (conceptmodus).');
+    }
+
+    if (typeof window.saveElearningToCloud === 'function') {
+        await window.saveElearningToCloud(cursus).catch(e => console.warn("Cloud update zichtbaarheid mislukt:", e));
+    }
+};
 
 window.updateKalenderEnLijst = function() {
     const calendarGrid = document.getElementById('calendarGrid');
@@ -3038,7 +5807,7 @@ window._kalenderNavDate = new Date();
 // ==========================================
 document.addEventListener('submit', async (e) => { 
     const form = e.target; 
-    if (['editLeskistForm', 'editLesideeForm', 'periodeForm', 'reserveForm', 'schoolForm', 'storingForm'].includes(form.id)) { 
+    if (['editLeskistForm', 'editLesideeForm', 'periodeForm', 'reserveForm', 'schoolForm', 'storingForm', 'editElearningForm'].includes(form.id)) { 
         e.preventDefault(); 
         const btn = form.querySelector('button[type="submit"]') || form.querySelector('button.btn-green-action') || form.querySelector('button'); 
         await verwerkFormulier(form.id, btn); 
@@ -3052,8 +5821,60 @@ async function verwerkFormulier(formId, btnElement) {
     try { 
         if (formId === 'editLeskistForm') { 
             const rawId = getVal('editKistId'); 
-            const imgData = getVal('editAfbeelding', defaultImg); 
+            let imgData = (getVal('editAfbeelding', '') || '').trim(); 
+            if (!imgData) imgData = defaultImg;
+
+            // Als afbeelding een grote data URL is, comprimeer direct
+            if (imgData.startsWith('data:image') && imgData.length > 180 * 1024 && typeof window.compressImage === 'function') {
+                try {
+                    imgData = await window.compressImage(imgData, 800, 600, 0.78);
+                } catch(cErr) {
+                    console.warn("Optimalisatie afbeelding voor opslaan:", cErr);
+                }
+            }
+
             let kistId = rawId ? parseInt(rawId) : Date.now(); 
+
+            // Wacht op eventueel net gekozen bestanden in het input element
+            const pdfFileInput = document.getElementById('editPdfFiles');
+            if (pdfFileInput && pdfFileInput.files && pdfFileInput.files.length > 0) {
+                for (let f = 0; f < pdfFileInput.files.length; f++) {
+                    const file = pdfFileInput.files[f];
+                    const alreadyInCurrent = currentPdfs.some(p => p.naam === file.name);
+                    if (!alreadyInCurrent) {
+                        const fileSizeStr = file.size > 1024 * 1024 
+                            ? (file.size / (1024 * 1024)).toFixed(1) + ' MB' 
+                            : Math.max(1, Math.round(file.size / 1024)) + ' KB';
+                        const fileId = 'pdf_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+                        const dataUrl = await new Promise((resolve) => {
+                            const r = new FileReader();
+                            r.onload = (e) => resolve(e.target.result);
+                            r.onerror = () => resolve(null);
+                            r.readAsDataURL(file);
+                        });
+                        if (dataUrl) {
+                            if (typeof AttachmentStore !== 'undefined' && AttachmentStore.setFile) {
+                                await AttachmentStore.setFile(fileId, {
+                                    fileId: fileId,
+                                    naam: file.name,
+                                    type: file.type || 'application/pdf',
+                                    grootte: fileSizeStr,
+                                    data: dataUrl
+                                });
+                            }
+                            currentPdfs.push({
+                                fileId: fileId,
+                                naam: file.name,
+                                type: file.type || 'application/pdf',
+                                grootte: fileSizeStr,
+                                data: dataUrl
+                            });
+                        }
+                    }
+                }
+                pdfFileInput.value = '';
+            }
+
             const kistPdfs = (currentPdfs && Array.isArray(currentPdfs)) ? JSON.parse(JSON.stringify(currentPdfs)) : [];
             const newData = { 
                 id: kistId, 
@@ -3064,21 +5885,55 @@ async function verwerkFormulier(formId, btnElement) {
                 beschrijving: getVal('editBeschrijving'), 
                 inhoud: getVal('editInhoud'), 
                 videoUrl: getVal('editVideo'), 
+                externeLink: (getVal('editExterneLink', '') || '').trim(),
+                externeLinkTitel: (getVal('editExterneLinkTitel', '') || '').trim(),
+                galerij: Array.isArray(currentGalerijFotos) ? [...currentGalerijFotos] : [],
                 beschikbaar: getCheck('editBeschikbaar', true), 
                 afbeelding: imgData, 
                 pdfs: kistPdfs 
             }; 
-            const idx = leskisten.findIndex(k => k.id == kistId); 
+            verwijderdeMaterialen = verwijderdeMaterialen.filter(vm => vm !== String(kistId));
+            localStorage.setItem('ww_verwijderde_materialen_v1', JSON.stringify(verwijderdeMaterialen));
+            if (window.syncVerwijderdeItemsToCloud) window.syncVerwijderdeItemsToCloud().catch(console.warn);
+
+            if (typeof AttachmentStore !== 'undefined' && AttachmentStore.setFile && imgData) {
+                AttachmentStore.setFile(`img_${kistId}`, { id: `img_${kistId}`, data: imgData }).catch(() => {});
+            }
+
+            const idx = leskisten.findIndex(k => String(k.id) === String(kistId));
+            const oudeNaam = idx > -1 ? (leskisten[idx].naam || '').trim() : '';
+            const nieuweNaam = (newData.naam || '').trim();
             if(idx > -1) leskisten[idx] = { ...leskisten[idx], ...newData }; else leskisten.push(newData); 
+            leskisten.sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+
+            // Als een materiaal hernoemd is, werk dan direct alle gekoppelde reserveringen + bezetting bij
+            if (oudeNaam && nieuweNaam && oudeNaam.toLowerCase() !== nieuweNaam.toLowerCase()) {
+                const normOud = oudeNaam.toLowerCase().replace(/\s+/g, ' ').trim();
+                reserveringen.forEach(r => {
+                    if (!r) return;
+                    const matchId = r.kistId != null && String(r.kistId) === String(kistId);
+                    const matchNaam = (r.kist || '').toLowerCase().replace(/\s+/g, ' ').trim() === normOud;
+                    if (matchId || matchNaam) {
+                        r.kist = nieuweNaam;
+                        r.kistId = kistId;
+                        if (window.updateChecklistInCloud && r.id != null) {
+                            window.updateChecklistInCloud(r.id, { kist: nieuweNaam, kistId: kistId }).catch(e => console.warn("Hernoemen reservering:", e));
+                        }
+                    }
+                });
+            }
+
             slaDataOp(); 
             if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); 
             if(window.renderReserveringsGrid) window.renderReserveringsGrid(); 
             window.sluitAlleModals(); 
-            if (btnElement) { btnElement.innerText = originalText; btnElement.disabled = false; }
-            alert("✅ Materiaal en bijlagen succesvol opgeslagen!"); 
+            
+            // Sla eerst op in de cloud voordat de alert dialoog verschijnt
             if(window.saveMateriaalToCloud) {
-                window.saveMateriaalToCloud(rawId, newData, imgData, kistPdfs).catch(err => console.error("Cloud opslag materiaal fout:", err));
+                await window.saveMateriaalToCloud(rawId, newData, imgData, kistPdfs).catch(err => console.error("Cloud opslag materiaal fout:", err));
             }
+            if (btnElement) { btnElement.innerText = originalText; btnElement.disabled = false; }
+            alert("✅ Materiaal en bijlagen succesvol opgeslagen!");
         } else if (formId === 'editLesideeForm') { 
             const rawId = getVal('editLesideeId'); 
             const ideeId = rawId ? parseInt(rawId) : Date.now(); 
@@ -3165,26 +6020,44 @@ async function verwerkFormulier(formId, btnElement) {
             if(window.saveSchoolToCloud) window.saveSchoolToCloud(newData).catch(console.error); 
         } else if (formId === 'reserveForm') { 
             const kistNaam = getVal('geselecteerdeKistNaam', 'Onbekende Kist'); 
+            const kistId = getVal('geselecteerdeKistId', ''); 
             const gekozenPeriodeId = parseInt(getVal('periodeSelect', '0')); 
             const gekozenSchool = getVal('schoolSelect'); 
+            const opmerking = (getVal('reserveOpmerking', '') || '').trim();
             
             if(!gekozenPeriodeId || !gekozenSchool) { 
-                alert("⚠️ Selecteer alstublieft een school en een periode."); 
+                alert("⚠️ Selecteer alstublieft een school en een beschikbare periode."); 
                 if (btnElement) { btnElement.innerText = originalText; btnElement.disabled = false; } 
                 return; 
             } 
             
+            // CONTROLE: Voorkom dubbele reservering voor dezelfde periode
+            if (typeof window.isKistGereserveerdInPeriode === 'function' && window.isKistGereserveerdInPeriode(kistNaam, gekozenPeriodeId, kistId)) {
+                alert(`⚠️ Helaas! Dit lesmateriaal ('${kistNaam}') is in deze periode al gereserveerd door een andere collega.\n\nHet kan daarom niet dubbel worden geboekt. Kies alstublieft een andere periode of een ander lesmateriaal.`);
+                if (btnElement) { btnElement.innerText = originalText; btnElement.disabled = false; }
+                return;
+            }
+            
             const huidigeNaam = localStorage.getItem('ww_huidige_leerkracht') || "Onbekend";
             const huidigeEmail = localStorage.getItem('ww_huidige_email') || "Onbekend";
+
+            const gekozenPeriodeObj = periodes.find(p => p.id == gekozenPeriodeId || String(p.id) === String(gekozenPeriodeId));
+            const gekozenPeriodeNaam = gekozenPeriodeObj ? gekozenPeriodeObj.naam : `Periode ${gekozenPeriodeId} schooljaar 2026/2027`;
 
             const nieuweReservering = { 
                 id: Date.now(), 
                 kist: kistNaam, 
+                kistId: kistId || null,
                 leerkracht: huidigeNaam, 
                 aanvragerEmail: huidigeEmail, 
                 school: gekozenSchool, 
                 periodeId: gekozenPeriodeId, 
-                status: "In afwachting" 
+                periode: gekozenPeriodeNaam,
+                periodeNaam: gekozenPeriodeNaam,
+                status: "In afwachting",
+                toelichting: opmerking,
+                opmerking: opmerking,
+                aangevraagdOp: new Date().toISOString()
             }; 
             
             reserveringen.push(nieuweReservering); 
@@ -3192,12 +6065,30 @@ async function verwerkFormulier(formId, btnElement) {
             if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); 
             if(window.updateKalenderEnLijst) window.updateKalenderEnLijst(); 
             if(window.renderMijnReserveringen) window.renderMijnReserveringen(); 
-            if(window.addReserveringToCloud) await window.addReserveringToCloud(nieuweReservering); 
+            if(window.renderReserveringsGrid) window.renderReserveringsGrid();
+            let cloudGelukt = true;
+            if(window.addReserveringToCloud) {
+                try {
+                    await window.addReserveringToCloud(nieuweReservering);
+                } catch (cloudErr) {
+                    cloudGelukt = false;
+                    console.error("Cloud opslag reservering fout:", cloudErr);
+                    reserveringen = reserveringen.filter(r => String(r.id) !== String(nieuweReservering.id));
+                    slaDataOp();
+                    if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+                    if(window.renderMijnReserveringen) window.renderMijnReserveringen();
+                    if(window.renderReserveringsGrid) window.renderReserveringsGrid();
+                    alert('❌ Opslaan naar de server duurde te lang of is geweigerd: ' + (cloudErr.message || cloudErr) + '\n\nVervers de pagina (of log opnieuw in) en probeer het nogmaals.');
+                    return;
+                }
+            }
             
             window.sluitAlleModals(); 
             const formObj = document.getElementById('reserveForm'); 
             if (formObj) formObj.reset(); 
-            alert('✅ Aanvraag is gelukt en is direct zichtbaar op je dashboard!'); 
+            const opmInput = document.getElementById('reserveOpmerking');
+            if (opmInput) opmInput.value = '';
+            if (cloudGelukt) alert('✅ Aanvraag is gelukt en is direct zichtbaar op je dashboard!'); 
        } else if (formId === 'storingForm') { 
         const kistSelect = getVal('storingKist'); 
         const soortMelding = getVal('storingSoort'); 
@@ -3259,6 +6150,74 @@ ${beschrijving}
         }
 
         alert('✅ Je melding is opgeslagen in het systeem en Outlook wordt nu geopend om de melding te versturen!'); 
+    } else if (formId === 'editElearningForm') {
+        if (typeof window.syncAllLessonsFromDOM === 'function') {
+            window.syncAllLessonsFromDOM();
+        }
+
+        const rawId = getVal('editElearningId');
+        const cId = rawId ? parseInt(rawId) : Date.now();
+        let thumb = (getVal('editElearningThumbnail', '') || '').trim();
+        if (thumb.startsWith('data:image') && typeof window.compressImage === 'function') {
+            try {
+                thumb = await window.compressImage(thumb, 500, 375, 0.65);
+            } catch(e) {}
+        }
+        const rawSkills = getVal('editElearningSkills', '');
+        const keySkills = rawSkills 
+            ? rawSkills.split(',').map(s => s.trim()).filter(Boolean) 
+            : ['Didactiek', 'Digitale Geletterdheid'];
+        const certificaatTitel = getVal('editElearningCertificaatTitel', 'Wonderwijs E-Learning Certificaat');
+        const lessen = Array.isArray(window.adminHuidigeLessen) && window.adminHuidigeLessen.length > 0
+            ? JSON.parse(JSON.stringify(window.adminHuidigeLessen))
+            : [];
+
+        const cursusData = {
+            id: cId,
+            titel: getVal('editElearningTitel', 'Naamloze Cursus'),
+            categorie: getVal('editElearningCategorie', 'Creatieve Tools'),
+            niveau: getVal('editElearningNiveau', 'Leerkrachten PO'),
+            duur: getVal('editElearningDuur', '45 min'),
+            auteur: getVal('editElearningAuteur', 'Wonderwijs'),
+            thumbnail: thumb || 'Verwonderlab.jpg',
+            videoUrl: (getVal('editElearningVideo', '') || '').trim(),
+            omschrijving: getVal('editElearningOmschrijving', ''),
+            leerdoelen: getVal('editElearningLeerdoelen', ''),
+            cursusUrl: (getVal('editElearningCursusUrl', 'https://wonderwijs.nl') || 'https://wonderwijs.nl').trim(),
+            keySkills: keySkills,
+            certificaatTitel: certificaatTitel,
+            lessen: lessen,
+            laatsteUpdate: new Date().toISOString()
+        };
+        
+        verwijderdeElearning = (verwijderdeElearning || []).filter(v => v !== String(cId));
+        localStorage.setItem('ww_verwijderde_elearning_v1', JSON.stringify(verwijderdeElearning));
+        
+        const idx = (elearningCursussen || []).findIndex(c => String(c.id) === String(cId));
+        if (idx > -1) {
+            cursusData.zichtbaar = elearningCursussen[idx].zichtbaar !== undefined ? elearningCursussen[idx].zichtbaar : true;
+            elearningCursussen[idx] = { ...elearningCursussen[idx], ...cursusData };
+        } else {
+            cursusData.zichtbaar = true;
+            elearningCursussen.push(cursusData);
+        }
+        slaDataOp();
+        if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+        if (window.renderElearningGrid) window.renderElearningGrid();
+        
+        if (window.saveElearningToCloud) {
+            try {
+                await window.saveElearningToCloud(cursusData);
+            } catch(cloudErr) {
+                console.error("Cloud save fout:", cloudErr);
+                alert("⚠️ Let op: De cursus is lokaal in je browser opgeslagen, maar synchronisatie met de cloud gaf een melding: " + (cloudErr.message || cloudErr));
+            }
+        }
+
+        window.sluitAlleModals();
+        try { localStorage.removeItem('ww_elearning_draft_backup'); } catch(e) {}
+        if (btnElement) { btnElement.innerText = originalText; btnElement.disabled = false; }
+        alert("✅ E-Learning cursus en alle lessen succesvol opgeslagen!");
     }
     } catch(err) { 
         alert("❌ Er is iets misgegaan tijdens het verwerken: " + err.message); 
@@ -3301,12 +6260,45 @@ window.switchAdminTab = function(tabId, btnElement) {
     if (tabId === 'tab-emailtemplate' && typeof window.laadEmailTemplatesInAdmin === 'function') {
         window.laadEmailTemplatesInAdmin();
     }
+    if (tabId === 'tab-menubeheer' && typeof window.renderMenuBeheerTab === 'function') {
+        window.renderMenuBeheerTab();
+    }
+    if ((tabId === 'tab-elearning' || tabId === 'tab-leskisten' || tabId === 'tab-reserveringen') && typeof window.renderBeheerdersTabellen === 'function') {
+        window.renderBeheerdersTabellen();
+    }
+    if (tabId === 'tab-elearning' && typeof window.renderAdminMedewerkersVoortgang === 'function') {
+        window.renderAdminMedewerkersVoortgang();
+    }
 };
 
 
 // ==========================================
-// RESERVERINGEN FILTERING & PDF EXPORT
+// MATERIALEN & RESERVERINGEN FILTERING
 // ==========================================
+window.filterMaterialen = function() {
+    const searchEl = document.getElementById('searchMateriaal');
+    const doelgroepEl = document.getElementById('filterDoelgroep');
+    const statusEl = document.getElementById('filterStatus');
+    const searchInput = (searchEl ? searchEl.value : '').toLowerCase().trim();
+    const doelgroepFilter = doelgroepEl ? doelgroepEl.value : 'Alle';
+    const statusFilter = statusEl ? statusEl.value : 'Alle';
+
+    const rows = document.querySelectorAll('#adminLeskistenBody tr');
+    rows.forEach(row => {
+        if (!row.cells || row.cells.length < 3) return;
+        const naamTekst = (row.cells[1].innerText || '').toLowerCase();
+        const doelgroepEnStatusTekst = row.cells[2].innerText || '';
+
+        const matchSearch = !searchInput || naamTekst.includes(searchInput);
+        const matchDoelgroep = doelgroepFilter === 'Alle' || doelgroepEnStatusTekst.includes(doelgroepFilter);
+        const matchStatus = statusFilter === 'Alle' ||
+            (statusFilter === 'Actief' && doelgroepEnStatusTekst.includes('Actief')) ||
+            (statusFilter === 'Reparatie' && doelgroepEnStatusTekst.includes('In reparatie'));
+
+        row.style.display = (matchSearch && matchDoelgroep && matchStatus) ? '' : 'none';
+    });
+};
+
 window.filterAdminReserveringen = function() {
     if (typeof window.renderBeheerdersTabellen === 'function') {
         window.renderBeheerdersTabellen();
@@ -3347,7 +6339,7 @@ window.downloadReserveringenPDF = function() {
 
     let rowsHtml = list.map((r, idx) => {
         const per = periodes.find(p => p.id == r.periodeId);
-        const perTekst = per ? `<strong>${per.naam}</strong><br><span style="font-size: 11px; color: #64748b;">${per.start} t/m ${per.eind}</span>` : 'Onbekend';
+        const perTekst = per ? `<strong>${per.naam}</strong><br><span style="font-size: 11px; color: #64748b;">${window.formatteerDatumNL(per.start)} t/m ${window.formatteerDatumNL(per.eind)}</span>` : 'Onbekend';
         
         let statusKleur = r.status === 'Geaccepteerd' ? '#16a34a' : (r.status === 'Afgewezen' ? '#dc2626' : '#d97706');
         let statusBadge = `<span style="background: ${statusKleur}; color: white; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; display: inline-block;">${r.status}</span>`;
@@ -3359,16 +6351,17 @@ window.downloadReserveringenPDF = function() {
         if (r.compleet) checklistItems.push('✅ Compleet');
         if (r.schade) checklistItems.push('⚠️ Schade');
         let checklistTekst = checklistItems.length > 0 ? `<div style="font-size: 11px; color: #334155; margin-top: 3px;">${checklistItems.join(' &bull; ')}</div>` : '';
-        let toelichtingTekst = r.toelichting ? `<div style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 2px;">"${r.toelichting}"</div>` : '';
+        let opmPrint = (r.opmerking || r.toelichting || '').trim();
+        let toelichtingTekst = opmPrint ? `<div style="font-size: 11px; color: #78350f; background: #fef3c7; border: 1px solid #fde68a; padding: 2px 6px; border-radius: 4px; font-style: italic; margin-top: 3px;">💬 "${escapeHtml(opmPrint)}"</div>` : '';
 
         return `
         <tr style="border-bottom: 1px solid #e2e8f0; background: ${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
-            <td style="padding: 10px 12px; font-weight: bold; color: #1e293b; vertical-align: top;">${r.kist}</td>
+            <td style="padding: 10px 12px; font-weight: bold; color: #1e293b; vertical-align: top;">${escapeHtml(r.kist)}</td>
             <td style="padding: 10px 12px; vertical-align: top;">
-                <div style="font-weight: 600; color: #0f172a;">${r.leerkracht || 'Onbekend'}</div>
-                <div style="font-size: 11px; color: #64748b;">${r.aanvragerEmail || ''}</div>
+                <div style="font-weight: 600; color: #0f172a;">${escapeHtml(r.leerkracht || 'Onbekend')}</div>
+                <div style="font-size: 11px; color: #64748b;">${escapeHtml(r.aanvragerEmail || '')}</div>
             </td>
-            <td style="padding: 10px 12px; color: #334155; vertical-align: top;">${r.school || '-'}</td>
+            <td style="padding: 10px 12px; color: #334155; vertical-align: top;">${escapeHtml(r.school || '-')}</td>
             <td style="padding: 10px 12px; vertical-align: top;">${perTekst}</td>
             <td style="padding: 10px 12px; vertical-align: top;">
                 ${statusBadge}
@@ -3386,7 +6379,7 @@ window.downloadReserveringenPDF = function() {
         <title>Verwonderlab Reserveringen Overzicht (PDF)</title>
         <style>
             @page { size: A4 landscape; margin: 10mm 12mm; }
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 0; padding: 20px; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body { font-family: 'Ubuntu', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 0; padding: 20px; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             .header-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; border-bottom: 3px solid #8CC63F; padding-bottom: 12px; }
             .logo-img { height: 46px; width: auto; object-fit: contain; }
             h1 { font-size: 22px; color: #432918; margin: 0 0 4px 0; }
@@ -3457,6 +6450,320 @@ window.downloadReserveringenPDF = function() {
         printWin.document.close();
     } else {
         alert("⚠️ Sta pop-ups toe in je browser om het PDF overzicht te openen.");
+    }
+};
+
+window.printReserveringsKaartjes = function(enkeleId = null, evt = null) {
+    if (evt) evt.stopPropagation();
+
+    let list = [];
+    if (enkeleId !== null && enkeleId !== undefined) {
+        const match = (reserveringen || []).find(r => String(r.id) === String(enkeleId));
+        if (match) list = [match];
+    } else {
+        list = window._laatstGefilterdeReserveringen || reserveringen || [];
+    }
+
+    if (!list || list.length === 0) {
+        alert("Geen reserveringen om kaartjes van te maken.");
+        return;
+    }
+
+    const logoUrl = new URL('verwonderlab-icoon.png', window.location.href).href;
+
+    const kaartjesHtml = list.map(r => {
+        const per = (typeof window.vindPeriode === 'function')
+            ? window.vindPeriode(r)
+            : (periodes || []).find(p => String(p.id) === String(r.periodeId));
+
+        const periodeNaam = (per && per.naam)
+            ? per.naam
+            : (r.periode || r.periodeNaam || (r.periodeId ? `Periode ${r.periodeId}` : 'Onbekende periode'));
+
+        const termijnTekst = (per && per.start && per.eind && typeof window.formatteerDatumNL === 'function')
+            ? `${window.formatteerDatumNL(per.start)} t/m ${window.formatteerDatumNL(per.eind)}`
+            : 'Termijn niet opgegeven';
+
+        const leerkrachtNaam = r.leerkracht || 'Onbekende leerkracht';
+        const leerkrachtEmail = r.aanvragerEmail || '';
+        const schoolNaam = r.school || 'Locatie onbekend';
+        const kistNaam = r.kist || 'Onbekend materiaal';
+        const statusTekst = r.status || 'In afwachting';
+        const statusBg = statusTekst === 'Geaccepteerd' ? '#dcfce7' : (statusTekst === 'Afgewezen' ? '#fee2e2' : '#fef3c7');
+        const statusColor = statusTekst === 'Geaccepteerd' ? '#15803d' : (statusTekst === 'Afgewezen' ? '#b91c1c' : '#92400e');
+
+        const opmTekst = (r.opmerking || r.toelichting || '').trim();
+        const opmHtml = (opmTekst && opmTekst !== '-')
+            ? `<div class="kaartje-opm"><strong>💬 Opmerking:</strong> ${escapeHtml(opmTekst)}</div>`
+            : '';
+
+        return `
+        <div class="kaartje">
+            <img src="${escapeHtml(logoUrl)}" class="kaartje-logo-watermark" alt="Verwonderlab">
+            <div class="kaartje-inner">
+                <div class="kaartje-top-row">
+                    <span class="kaartje-brand-pill">VERWONDERLAB • LEENKAARTJE</span>
+                    <span class="kaartje-status-pill" style="background: ${statusBg}; color: ${statusColor};">${escapeHtml(statusTekst)}</span>
+                </div>
+
+                <div class="kaartje-materiaal-box">
+                    <div class="kaartje-label">Geleend materiaal</div>
+                    <div class="kaartje-materiaal-naam">📦 ${escapeHtml(kistNaam)}</div>
+                </div>
+
+                <div class="kaartje-meta-grid">
+                    <div class="kaartje-meta-item">
+                        <div class="kaartje-label">Voor wie</div>
+                        <div class="kaartje-val-strong">👤 ${escapeHtml(leerkrachtNaam)}</div>
+                        ${leerkrachtEmail ? `<div class="kaartje-val-sub">${escapeHtml(leerkrachtEmail)}</div>` : ''}
+                        <div class="kaartje-val-school">🏫 ${escapeHtml(schoolNaam)}</div>
+                    </div>
+                </div>
+
+                ${opmHtml}
+            </div>
+
+            <div class="kaartje-periode-box">
+                <div class="kaartje-label">Uitleenperiode &amp; Termijn</div>
+                <div class="kaartje-periode-naam">📅 ${escapeHtml(periodeNaam)}</div>
+                <div class="kaartje-termijn">🗓️ ${escapeHtml(termijnTekst)}</div>
+            </div>
+        </div>`;
+    });
+
+    // Verdeel de kaartjes in pagina's van exact 4 kaartjes per A4 (2x2 grid)
+    const paginasHtml = [];
+    for (let i = 0; i < kaartjesHtml.length; i += 4) {
+        const groep = kaartjesHtml.slice(i, i + 4).join('');
+        paginasHtml.push(`<div class="kaartjes-pagina">${groep}</div>`);
+    }
+
+    const printHtml = `
+    <!DOCTYPE html>
+    <html lang="nl">
+    <head>
+        <meta charset="utf-8">
+        <title>Verwonderlab Printkaartjes Reserveringen</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+        <style>
+            @page { size: A4 portrait; margin: 10mm; }
+            * { box-sizing: border-box; }
+            body {
+                font-family: 'Ubuntu', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+                color: #1e293b;
+                margin: 0;
+                padding: 18px;
+                background: #f8fafc;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .no-print {
+                max-width: 190mm;
+                margin: 0 auto 18px auto;
+                padding: 12px 16px;
+                background: #f0fdf4;
+                border: 1.5px solid #8CC63F;
+                border-radius: 10px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 12px;
+                font-size: 13px;
+            }
+            .kaartjes-pagina {
+                width: 190mm;
+                height: 272mm;
+                margin: 0 auto 20px auto;
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                grid-template-rows: repeat(2, 1fr);
+                gap: 8mm;
+                page-break-after: always;
+                break-after: page;
+            }
+            .kaartjes-pagina:last-child {
+                page-break-after: auto;
+                break-after: auto;
+                margin-bottom: 0;
+            }
+            .kaartje {
+                position: relative;
+                overflow: hidden;
+                background: #ffffff;
+                border: 1.5px solid #cbd5e1;
+                border-left: 6px solid #8CC63F;
+                border-radius: 14px;
+                padding: 18px 20px 16px 20px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                height: 100%;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            .kaartje-logo-watermark {
+                position: absolute;
+                top: -28px;
+                right: -120px;
+                width: 270px;
+                height: 270px;
+                object-fit: contain;
+                filter: grayscale(100%) contrast(1.05);
+                opacity: 0.14;
+                pointer-events: none;
+                user-select: none;
+                z-index: 0;
+            }
+            .kaartje-inner {
+                position: relative;
+                z-index: 1;
+            }
+            .kaartje-top-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-bottom: 10px;
+                padding-right: 46px;
+            }
+            .kaartje-brand-pill {
+                font-size: 9.5px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                white-space: nowrap;
+                color: #4d7c0f;
+                background: #f0fdf4;
+                border: 1px solid #bbf7d0;
+                padding: 3px 8px;
+                border-radius: 9999px;
+            }
+            .kaartje-status-pill {
+                font-size: 9.5px;
+                font-weight: 700;
+                padding: 3px 8px;
+                border-radius: 9999px;
+            }
+            .kaartje-label {
+                font-size: 9.5px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                color: #64748b;
+                margin-bottom: 2px;
+            }
+            .kaartje-materiaal-box {
+                margin-bottom: 11px;
+                padding-bottom: 9px;
+                border-bottom: 1px dashed #cbd5e1;
+                padding-right: 44px;
+            }
+            .kaartje-materiaal-naam {
+                font-size: 18.5px;
+                font-weight: 700;
+                color: #0f172a;
+                line-height: 1.25;
+            }
+            .kaartje-meta-grid {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            .kaartje-val-strong {
+                font-size: 18px;
+                font-weight: 700;
+                color: #0f172a;
+                line-height: 1.25;
+            }
+            .kaartje-val-sub {
+                font-size: 12px;
+                color: #64748b;
+                margin-top: 2px;
+                word-break: break-all;
+            }
+            .kaartje-val-school {
+                font-size: 15.5px;
+                font-weight: 700;
+                color: #1e293b;
+                margin-top: 5px;
+            }
+            .kaartje-periode-box {
+                position: relative;
+                z-index: 1;
+                margin-top: 12px;
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+                padding: 9px 12px;
+            }
+            .kaartje-periode-naam {
+                font-size: 13px;
+                font-weight: 700;
+                color: #1e293b;
+            }
+            .kaartje-termijn {
+                font-size: 12.5px;
+                font-weight: 700;
+                color: #4d7c0f;
+                margin-top: 2px;
+            }
+            .kaartje-opm {
+                margin-top: 8px;
+                font-size: 10.5px;
+                color: #78350f;
+                background: #fffbeb;
+                border: 1px solid #fde68a;
+                border-radius: 7px;
+                padding: 5px 8px;
+                line-height: 1.35;
+            }
+            .kaartje-footer {
+                position: relative;
+                z-index: 1;
+                margin-top: 11px;
+                padding-top: 8px;
+                border-top: 1px solid #e2e8f0;
+                display: flex;
+                justify-content: space-between;
+                font-size: 10.5px;
+                font-weight: 600;
+                color: #475569;
+            }
+            @media print {
+                body {
+                    padding: 0;
+                    background: #ffffff;
+                }
+                .no-print {
+                    display: none !important;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="no-print">
+            <span>🏷️ <strong>Printkaartjes (${list.length}):</strong> 4 kaartjes per A4-vel. Knip of plak deze kaartjes direct op de leskisten, of kies <em>Opslaan als PDF</em>.</span>
+            <button onclick="window.print()" style="background: #8CC63F; color: white; border: none; padding: 8px 18px; border-radius: 8px; font-family: inherit; font-weight: 700; cursor: pointer; white-space: nowrap;">🖨️ Printen / Opslaan</button>
+        </div>
+        ${paginasHtml.join('')}
+        <script>
+            window.onload = function() {
+                setTimeout(function() {
+                    window.print();
+                }, 450);
+            };
+        </script>
+    </body>
+    </html>`;
+
+    const printWin = window.open('', '_blank');
+    if (printWin) {
+        printWin.document.open();
+        printWin.document.write(printHtml);
+        printWin.document.close();
+    } else {
+        alert("⚠️ Sta pop-ups toe in je browser om de printkaartjes te openen.");
     }
 };
 
@@ -3621,11 +6928,11 @@ window.renderStatistiekenTab = function() {
                     scales: {
                         x: {
                             beginAtZero: true,
-                            ticks: { precision: 0, font: { family: 'Plus Jakarta Sans', size: 11 } },
+                            ticks: { precision: 0, font: { family: 'Ubuntu', size: 11 } },
                             grid: { color: 'rgba(226, 232, 240, 0.6)' }
                         },
                         y: {
-                            ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 12 } },
+                            ticks: { font: { family: 'Ubuntu', weight: '600', size: 12 } },
                             grid: { display: false }
                         }
                     }
@@ -3660,7 +6967,7 @@ window.renderStatistiekenTab = function() {
                             labels: {
                                 boxWidth: 12,
                                 padding: 12,
-                                font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }
+                                font: { family: 'Ubuntu', size: 11, weight: '600' }
                             }
                         }
                     },
@@ -3696,11 +7003,11 @@ window.renderStatistiekenTab = function() {
                     scales: {
                         y: {
                             beginAtZero: true,
-                            ticks: { precision: 0, font: { family: 'Plus Jakarta Sans', size: 11 } },
+                            ticks: { precision: 0, font: { family: 'Ubuntu', size: 11 } },
                             grid: { color: 'rgba(226, 232, 240, 0.6)' }
                         },
                         x: {
-                            ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 11 } },
+                            ticks: { font: { family: 'Ubuntu', weight: '600', size: 11 } },
                             grid: { display: false }
                         }
                     }
@@ -3734,7 +7041,7 @@ window.renderStatistiekenTab = function() {
                             labels: {
                                 boxWidth: 12,
                                 padding: 12,
-                                font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }
+                                font: { family: 'Ubuntu', size: 11, weight: '600' }
                             }
                         }
                     },
@@ -3754,7 +7061,7 @@ window.renderStatistiekenTab = function() {
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8fafc; border-radius: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0;">
                     <div style="display: flex; align-items: center; gap: 8px; overflow: hidden;">
                         <span style="font-size: 16px;">${medailles[i] || '🏫'}</span>
-                        <strong style="font-size: 13px; color: #1e293b; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${schoolNaam}</strong>
+                        <strong style="font-size: 13px; color: #1e293b; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${escapeHtml(schoolNaam)}</strong>
                     </div>
                     <span style="background: rgba(140, 198, 63, 0.15); color: #4d7c0f; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; flex-shrink: 0;">${count}x</span>
                 </div>
@@ -3772,8 +7079,8 @@ window.renderStatistiekenTab = function() {
                 return `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8fafc; border-radius: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0;">
                     <div style="overflow: hidden;">
-                        <strong style="font-size: 13px; color: #1e293b; display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${naam}</strong>
-                        <span style="font-size: 11px; color: #64748b;">${email || 'Geen email'}</span>
+                        <strong style="font-size: 13px; color: #1e293b; display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${escapeHtml(naam)}</strong>
+                        <span style="font-size: 11px; color: #64748b;">${escapeHtml(email || 'Geen email')}</span>
                     </div>
                     <span style="background: rgba(59, 130, 246, 0.12); color: #1d4ed8; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; flex-shrink: 0;">${count}x</span>
                 </div>`;
@@ -3804,15 +7111,16 @@ window.renderStatsLogboekTabel = function(items) {
         return `
         <tr style="border-bottom: 1px solid #e2e8f0; background: ${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
             <td style="padding: 10px 12px; font-family: monospace; font-size: 12px; color: #64748b;">${datumTekst}</td>
-            <td style="padding: 10px 12px; font-weight: bold; color: #0f172a;">${r.kist}</td>
+            <td style="padding: 10px 12px; font-weight: bold; color: #0f172a;">${escapeHtml(r.kist)}</td>
             <td style="padding: 10px 12px;">
-                <div style="font-weight: 600; color: #1e293b;">${r.leerkracht || 'Onbekend'}</div>
-                <div style="font-size: 11px; color: #64748b;">${r.aanvragerEmail || ''}</div>
+                <div style="font-weight: 600; color: #1e293b;">${escapeHtml(r.leerkracht || 'Onbekend')}</div>
+                <div style="font-size: 11px; color: #64748b;">${escapeHtml(r.aanvragerEmail || '')}</div>
+                ${(r.opmerking || r.toelichting) ? `<div style="font-size: 11px; color: #78350f; background: #fef3c7; border: 1px solid #fde68a; padding: 2px 7px; border-radius: 4px; margin-top: 3px; display: inline-block;">💬 <em>"${escapeHtml(r.opmerking || r.toelichting)}"</em></div>` : ''}
             </td>
-            <td style="padding: 10px 12px; color: #334155;">${r.school || '-'}</td>
-            <td style="padding: 10px 12px;">${per ? per.naam : 'Onbekend'}</td>
+            <td style="padding: 10px 12px; color: #334155;">${escapeHtml(r.school || '-')}</td>
+            <td style="padding: 10px 12px;">${escapeHtml(per ? per.naam : 'Onbekend')}</td>
             <td style="padding: 10px 12px;">
-                <span style="background: ${statusKleur}; color: white; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold;">${r.status}</span>
+                <span style="background: ${statusKleur}; color: white; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold;">${escapeHtml(r.status)}</span>
             </td>
         </tr>`;
     }).join('');
@@ -3830,7 +7138,8 @@ window.filterStatsLog = function() {
         return (r.kist && r.kist.toLowerCase().includes(term)) ||
                (r.leerkracht && r.leerkracht.toLowerCase().includes(term)) ||
                (r.aanvragerEmail && r.aanvragerEmail.toLowerCase().includes(term)) ||
-               (r.school && r.school.toLowerCase().includes(term));
+               (r.school && r.school.toLowerCase().includes(term)) ||
+               ((r.opmerking || r.toelichting) && (r.opmerking || r.toelichting).toLowerCase().includes(term));
     });
     window.renderStatsLogboekTabel(gefilterd);
 };
@@ -3853,38 +7162,68 @@ window.openLeskistInfo = function(id) {
     if (pdfContainer) {
         if (kist.pdfs && Array.isArray(kist.pdfs) && kist.pdfs.length > 0) {
             let pdfHtml = `
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                    <strong style="color: #166534; font-size: 14.5px; display: flex; align-items: center; gap: 6px;">
-                        <span>📄</span> Leskaarten &amp; Bijlagen (${kist.pdfs.length})
-                    </strong>
-                    <span style="font-size: 12px; color: #15803d; font-weight: 600;">Direct te openen of downloaden</span>
-                </div>
-                <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="pdf-dropdown-wrapper">
+                    <button type="button" class="pdf-dropdown-btn" onclick="window.toggleLeskaartenDropdown(this, event)" aria-expanded="false">
+                        <span class="pdf-dropdown-label">
+                            <span class="pdf-dropdown-icon">📄</span>
+                            <span class="pdf-dropdown-title">Leskaarten &amp; Bijlagen (${kist.pdfs.length})</span>
+                        </span>
+                        <span class="pdf-dropdown-arrow">▼</span>
+                    </button>
+                    <div class="pdf-dropdown-menu" style="display: none;">
             `;
             kist.pdfs.forEach((pdf, pIdx) => {
                 pdfHtml += `
-                    <div style="background: #ffffff; border: 1.5px solid #bbf7d0; border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-shadow: 0 2px 4px rgba(140, 198, 63, 0.08);">
-                        <div style="display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden;">
-                            <span style="font-size: 22px; flex-shrink: 0;">📄</span>
-                            <div style="min-width: 0; overflow: hidden;">
-                                <div style="font-weight: 700; font-size: 13.5px; color: #1e293b; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${pdf.naam}</div>
-                                <div style="font-size: 11px; color: #64748b;">${pdf.grootte || 'PDF Document'}</div>
+                    <div class="pdf-dropdown-item">
+                        <div class="pdf-item-info">
+                            <span class="pdf-item-file-icon">📄</span>
+                            <div class="pdf-item-text">
+                                <span class="pdf-item-title" title="${escapeHtml(pdf.naam)}">${escapeHtml(pdf.naam)}</span>
+                                <span class="pdf-item-size">${escapeHtml(pdf.grootte || 'PDF Document')}</span>
                             </div>
                         </div>
-                        <div style="display: flex; gap: 6px; flex-shrink: 0;">
-                            <button type="button" onclick="window.viewOrDownloadPdf('${pdf.fileId || ''}', ${pIdx}, '${kist.id}')" class="btn-green-action" style="padding: 7px 14px; font-size: 12px; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; background: #8CC63F; color: white; font-weight: 700;">
-                                <span>📥</span> Bekijk / Download
-                            </button>
-                        </div>
+                        <button type="button" onclick="window.viewOrDownloadPdf('${pdf.fileId || ''}', ${pIdx}, '${kist.id}')" class="btn-pdf-download" title="Bekijk of download ${escapeHtml(pdf.naam)}">
+                            <span>Bekijk</span> ↗
+                        </button>
                     </div>
                 `;
             });
-            pdfHtml += '</div>';
+            pdfHtml += `
+                    </div>
+                </div>
+            `;
             pdfContainer.innerHTML = pdfHtml;
             pdfContainer.style.display = 'block';
         } else {
             pdfContainer.innerHTML = '';
             pdfContainer.style.display = 'none';
+        }
+    }
+
+    // Externe link weergave (SharePoint, website, OneDrive)
+    const extLinkContainer = document.getElementById('modalExterneLinkContainer');
+    if (extLinkContainer) {
+        if (kist.externeLink && kist.externeLink.trim() !== '') {
+            const url = kist.externeLink.trim();
+            const titel = kist.externeLinkTitel && kist.externeLinkTitel.trim() !== '' ? kist.externeLinkTitel.trim() : 'Externe map / website openen';
+            const isSharepoint = url.toLowerCase().includes('sharepoint') || url.toLowerCase().includes('onedrive');
+            const icon = isSharepoint ? '📁' : '🔗';
+            const label = isSharepoint ? 'SharePoint Documenten' : 'Externe Bron';
+            
+            extLinkContainer.innerHTML = `
+                <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="material-ext-link-card">
+                    <span class="ext-link-icon">${icon}</span>
+                    <div class="ext-link-text">
+                        <span class="ext-link-badge">${label}</span>
+                        <strong class="ext-link-title">${escapeHtml(titel)}</strong>
+                    </div>
+                    <span class="ext-link-arrow">↗</span>
+                </a>
+            `;
+            extLinkContainer.style.display = 'block';
+        } else {
+            extLinkContainer.innerHTML = '';
+            extLinkContainer.style.display = 'none';
         }
     }
 
@@ -3899,6 +7238,41 @@ window.openLeskistInfo = function(id) {
     } else {
         if (videoIframe) videoIframe.src = "";
         if (videoContainer) videoContainer.style.display = "none";
+    }
+
+    // Praktijk- & sfeerfoto's galerij onder het filmpje
+    const galerijContainer = document.getElementById('modalGalerijContainer');
+    if (galerijContainer) {
+        if (kist.galerij && Array.isArray(kist.galerij) && kist.galerij.length > 0) {
+            let galHtml = `
+                <div class="modal-galerij-box">
+                    <div class="modal-galerij-header">
+                        <span class="modal-galerij-title">
+                            <span>📸</span> In de praktijk (${kist.galerij.length} ${kist.galerij.length === 1 ? 'foto' : 'foto\'s'})
+                        </span>
+                        <span class="modal-galerij-hint">Klik voor vergroting</span>
+                    </div>
+                    <div class="galerij-grid">
+            `;
+            kist.galerij.forEach((imgSrc, gIdx) => {
+                const escapedSrc = escapeHtml(imgSrc);
+                const escapedCap = escapeHtml(`${kist.naam || 'Materiaal'} - Foto ${gIdx + 1}`);
+                galHtml += `
+                    <div class="galerij-thumbnail-wrapper" onclick="window.openImageLightbox('${escapedSrc}', '${escapedCap}')">
+                        <img src="${escapedSrc}" alt="${escapedCap}" loading="lazy">
+                    </div>
+                `;
+            });
+            galHtml += `
+                    </div>
+                </div>
+            `;
+            galerijContainer.innerHTML = galHtml;
+            galerijContainer.style.display = 'block';
+        } else {
+            galerijContainer.innerHTML = '';
+            galerijContainer.style.display = 'none';
+        }
     }
 
     // NIEUW: Gekoppelde lesideeën tonen in de pop-up ter inspiratie
@@ -3928,6 +7302,7 @@ window.openLeskistInfo = function(id) {
 
     if(document.getElementById('geselecteerdeKistId')) document.getElementById('geselecteerdeKistId').value = kist.id;
     if(document.getElementById('geselecteerdeKistNaam')) document.getElementById('geselecteerdeKistNaam').value = kist.naam;
+    if(document.getElementById('reserveOpmerking')) document.getElementById('reserveOpmerking').value = '';
     
     const schoolSelect = document.getElementById('schoolSelect');
     if (schoolSelect) {
@@ -3941,25 +7316,129 @@ window.openLeskistInfo = function(id) {
     
     const select = document.getElementById('periodeSelect');
     const submitBtn = document.getElementById('reserveSubmitBtn');
-    const bezettePeriodeIds = reserveringen.filter(r => r.kist === kist.naam && (r.status === 'In afwachting' || r.status === 'Geaccepteerd')).map(r => parseInt(r.periodeId));
+    const statusMeldingEl = document.getElementById('periodeStatusMelding');
     const vandaag = new Date(); vandaag.setHours(0, 0, 0, 0);
-    const beschikbarePeriodes = periodes.filter(p => !bezettePeriodeIds.includes(parseInt(p.id)) && new Date(p.eind) >= vandaag);
+    
+    // Gebruik altijd de officiële periodes uit het beheerderssysteem
+    const periodesLijst = (typeof periodes !== 'undefined' && Array.isArray(periodes) && periodes.length > 0)
+        ? [...periodes].sort((a,b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0))
+        : defaultWonderwijsPeriodes;
+    
+    // Controleer per periode of dit materiaal al bezet is of reeds verstreken
+    const periodesStatus = periodesLijst.map(p => {
+        const isVerstreken = p.eind && !isNaN(new Date(p.eind).getTime()) && new Date(p.eind) < vandaag;
+        const bezet = typeof window.isKistGereserveerdInPeriode === 'function' 
+            ? window.isKistGereserveerdInPeriode(kist.naam, p.id, kist.id) 
+            : false;
+        return { periode: p, bezet: bezet, verstreken: isVerstreken };
+    });
+
+    const beschikbarePeriodes = periodesStatus.filter(x => !x.bezet && !x.verstreken);
+    const bezettePeriodes = periodesStatus.filter(x => x.bezet);
     
     if (select) {
         select.innerHTML = '';
         if (beschikbarePeriodes.length === 0) {
-            select.innerHTML = '<option disabled selected>Geen periodes beschikbaar</option>';
-            if(submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = "0.5"; }
+            select.innerHTML = '<option disabled selected value="">🔒 Dit materiaal is voor alle periodes reeds gereserveerd of verstreken</option>';
+            periodesStatus.forEach(item => {
+                const datumTekst = (item.periode.start && item.periode.eind) ? ` (${window.formatteerDatumNL(item.periode.start)} t/m ${window.formatteerDatumNL(item.periode.eind)})` : '';
+                const reden = item.verstreken ? '(Reeds verstreken)' : '(Reeds gereserveerd)';
+                select.innerHTML += `<option value="${item.periode.id}" disabled style="color: #94a3b8; background: #f8fafc;">🔒 ${item.periode.naam}${datumTekst} ${reden}</option>`;
+            });
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.style.opacity = "0.5";
+                submitBtn.style.cursor = "not-allowed";
+                submitBtn.innerHTML = '<span>🔒 Volgeboekt in alle periodes</span>';
+            }
+            if (statusMeldingEl) {
+                statusMeldingEl.innerHTML = '<span style="color: #dc2626; font-weight: 700;">⚠️ Dit materiaal is in alle periodes al gereserveerd door collega\'s en kan momenteel niet worden aangevraagd.</span>';
+                statusMeldingEl.style.display = 'block';
+            }
         } else {
-            if(submitBtn) { submitBtn.disabled = false; submitBtn.style.opacity = "1"; }
-            select.innerHTML = '<option disabled selected value="">-- Kies een periode --</option>';
-            beschikbarePeriodes.forEach(p => select.innerHTML += `<option value="${p.id}">${p.naam} (${p.start} t/m ${p.eind})</option>`);
+            select.innerHTML = '<option disabled selected value="">-- Kies een beschikbare periode --</option>';
+            periodesStatus.forEach(item => {
+                const datumTekst = (item.periode.start && item.periode.eind) ? ` (${window.formatteerDatumNL(item.periode.start)} t/m ${window.formatteerDatumNL(item.periode.eind)})` : '';
+                if (item.verstreken) {
+                    select.innerHTML += `<option value="${item.periode.id}" disabled style="color: #94a3b8; background: #f8fafc;">🔒 ${item.periode.naam}${datumTekst} (Reeds verstreken)</option>`;
+                } else if (item.bezet) {
+                    select.innerHTML += `<option value="${item.periode.id}" disabled style="color: #94a3b8; background: #f8fafc;">🔒 ${item.periode.naam}${datumTekst} (Al gereserveerd / Niet beschikbaar)</option>`;
+                } else {
+                    select.innerHTML += `<option value="${item.periode.id}">✅ ${item.periode.naam}${datumTekst}</option>`;
+                }
+            });
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.style.opacity = "1";
+                submitBtn.style.cursor = "pointer";
+                submitBtn.innerHTML = '<span>Reserveer dit materiaal direct</span><span style="font-size: 18px; margin-left: 4px;">→</span>';
+            }
+            if (statusMeldingEl) {
+                if (bezettePeriodes.length > 0) {
+                    statusMeldingEl.innerHTML = `<span style="color: #64748b; font-size: 12px;">ℹ️ Let op: ${bezettePeriodes.length} periode(s) met 🔒 zijn reeds gereserveerd door collega's. Kies een van de ${beschikbarePeriodes.length} vrije periodes.</span>`;
+                    statusMeldingEl.style.display = 'block';
+                } else {
+                    statusMeldingEl.innerHTML = '<span style="color: #15803d; font-size: 12px; font-weight: 600;">✅ Beschikbaar in alle getoonde periodes!</span>';
+                    statusMeldingEl.style.display = 'block';
+                }
+            }
         }
+
+        select.onchange = function() {
+            const gekozenOptie = select.options[select.selectedIndex];
+            if (gekozenOptie && gekozenOptie.disabled) {
+                alert("⚠️ Deze periode is al gereserveerd door een collega en kan niet worden gekozen. Selecteer alstublieft een beschikbare periode.");
+                select.value = "";
+            }
+        };
     }
     
     const resModal = document.getElementById('infoReserveModal');
     if(resModal) resModal.style.display = 'flex';
-}
+};
+
+window.toggleLeskaartenDropdown = function(btn, event) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    if (!btn) return;
+    const wrapper = btn.closest('.pdf-dropdown-wrapper');
+    if (!wrapper) return;
+    const menu = wrapper.querySelector('.pdf-dropdown-menu');
+    if (!menu) return;
+
+    const isOpen = menu.classList.contains('open') || menu.style.display === 'flex' || menu.style.display === 'block';
+    if (isOpen) {
+        menu.classList.remove('open');
+        menu.style.display = 'none';
+        btn.classList.remove('active');
+        btn.setAttribute('aria-expanded', 'false');
+    } else {
+        menu.classList.add('open');
+        menu.style.display = 'flex';
+        btn.classList.add('active');
+        btn.setAttribute('aria-expanded', 'true');
+    }
+};
+
+window.openImageLightbox = function(src, caption) {
+    const modal = document.getElementById('imageLightboxModal');
+    const img = document.getElementById('lightboxImage');
+    const cap = document.getElementById('lightboxCaption');
+    if (!modal || !img) return;
+    img.src = src;
+    if (cap) cap.innerText = caption || '';
+    modal.style.display = 'flex';
+};
+
+window.closeImageLightbox = function(event) {
+    if (event && event.target && event.target.id !== 'imageLightboxModal' && !event.target.classList.contains('lightbox-close')) {
+        return;
+    }
+    const modal = document.getElementById('imageLightboxModal');
+    if (modal) modal.style.display = 'none';
+};
 
 // Admin Functies (Bewerken/Verwijderen)
 window.beoordeelReservering = async function(id, nieuweStatus) {
@@ -3980,12 +7459,14 @@ window.verstuurGoedkeuringsMail = async function(r, per) {
     const docentEmail = r.aanvragerEmail;
     const docentNaam = r.leerkracht || "Leerkracht";
     const kistNaam = r.kist || "Lesmateriaal";
-    const periodeNaam = per ? `${per.naam} (${per.start} t/m ${per.eind})` : "de gereserveerde periode";
+    const periodeNaam = per ? `${per.naam} (${window.formatteerDatumNL(per.start)} t/m ${window.formatteerDatumNL(per.eind)})` : "de gereserveerde periode";
     const schoolNaam = r.school || "de schoollocatie";
     const beheerderNaam = localStorage.getItem('ww_huidige_leerkracht') || "Beheerder Verwonderlab";
 
     if (!docentEmail || !docentEmail.includes('@')) {
-        alert(`✅ Reservering voor '${kistNaam}' is geaccepteerd!\n\nLet op: er is geen e-mailadres gekoppeld aan deze aanvraag voor ${docentNaam}. Er is daarom geen e-mail verstuurd.`);
+        alert(`✅ Reservering voor '${kistNaam}' is geaccepteerd!
+
+Let op: er is geen e-mailadres gekoppeld aan deze aanvraag voor ${docentNaam}. Er is daarom geen e-mail verstuurd.`);
         return;
     }
 
@@ -4004,6 +7485,8 @@ window.verstuurGoedkeuringsMail = async function(r, per) {
             .replace(/\{locatie\}/g, schoolNaam)
             .replace(/\{beheerder\}/g, beheerderNaam)
             .replace(/\{portal_link\}/g, portalLink)
+            .replace(/\{opmerking\}/g, r.opmerking || r.toelichting || '')
+            .replace(/\{toelichting\}/g, r.opmerking || r.toelichting || '')
             .replace(/\{datum\}/g, new Date().toLocaleDateString('nl-NL'));
     };
 
@@ -4013,9 +7496,15 @@ window.verstuurGoedkeuringsMail = async function(r, per) {
     // 1. Probeer automatische verzending via Vercel Serverless API (/api/send-email)
     let isVerzondenViaServer = false;
     try {
+        const msToken = typeof window.getMicrosoftIdToken === 'function'
+            ? window.getMicrosoftIdToken()
+            : localStorage.getItem('ww_ms_id_token');
         const response = await fetch('/api/send-email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                ...(msToken ? { 'Authorization': `Bearer ${msToken}` } : {})
+            },
             body: JSON.stringify({
                 to: docentEmail,
                 leerkracht: docentNaam,
@@ -4037,17 +7526,214 @@ window.verstuurGoedkeuringsMail = async function(r, per) {
     }
 
     if (isVerzondenViaServer) {
-        alert(`✅ Reservering goedgekeurd!\n\nEr is automatisch een bevestigingsmail verstuurd naar ${docentNaam} (${docentEmail}).`);
+        alert(`✅ Reservering goedgekeurd!
+
+Er is automatisch een bevestigingsmail verstuurd naar ${docentNaam} (${docentEmail}).`);
     } else {
         // 2. Open direct de geïnstalleerde Microsoft Outlook Desktop app
         window.openInOutlook(docentEmail, mailOnderwerp, mailTekst);
 
         setTimeout(() => {
-            alert(`✅ Reservering voor '${kistNaam}' is goedgekeurd!\n\nMicrosoft Outlook (geïnstalleerde app) is geopend met de kant-en-klare bevestigingsmail voor ${docentNaam} (${docentEmail}).\n\nKlik in Outlook op 'Verzenden' om de mail te versturen.`);
+            alert(`✅ Reservering voor '${kistNaam}' is goedgekeurd!
+
+Microsoft Outlook (geïnstalleerde app) is geopend met de kant-en-klare bevestigingsmail voor ${docentNaam} (${docentEmail}).
+
+Klik in Outlook op 'Verzenden' om de mail te versturen.`);
         }, 150);
     }
 };
-window.actieReserveringVerwijderen = function(id, event) { event.preventDefault(); if(confirm("Weet je zeker dat je deze reservering definitief wilt verwijderen?")) { reserveringen = reserveringen.filter(r => r.id != id); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.deleteReserveringFromCloud) window.deleteReserveringFromCloud(id); } }
+window.actieReserveringVerwijderen = async function(id, event) {
+    if (event && event.preventDefault) event.preventDefault();
+    if (event && event.stopPropagation) event.stopPropagation();
+
+    const targetRes = reserveringen.find(r => r.id == id || String(r.id) === String(id) || (r._docId && r._docId === String(id)));
+    const kistNaam = targetRes ? targetRes.kist : 'deze reservering';
+    const leerkrachtNaam = targetRes ? (targetRes.leerkracht || '') : '';
+    const docId = targetRes ? targetRes._docId : null;
+
+    if (!confirm(`Weet je zeker dat je de reservering van '${kistNaam}' ${leerkrachtNaam ? 'voor ' + leerkrachtNaam : ''} definitief wilt verwijderen?\n\nDeze actie kan niet ongedaan worden gemaakt.`)) {
+        return;
+    }
+
+    // 1. Voeg toe aan lijst met definitief verwijderde ID's zodat deze NOOIT meer terugkomt
+    const idStr = id.toString();
+    if (!verwijderdeReserveringen.includes(idStr)) {
+        verwijderdeReserveringen.push(idStr);
+    }
+    if (docId && !verwijderdeReserveringen.includes(docId)) {
+        verwijderdeReserveringen.push(docId);
+    }
+    localStorage.setItem('ww_verwijderde_reserveringen_v1', JSON.stringify(verwijderdeReserveringen));
+
+    // 2. Verwijder direct uit de lokale lijst
+    reserveringen = reserveringen.filter(r => r.id != id && String(r.id) !== idStr && (!docId || r._docId !== docId));
+    slaDataOp();
+
+    // 3. Update alle tabellen en overzichten direct
+    if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+    if (window.updateKalenderEnLijst) window.updateKalenderEnLijst();
+    if (window.renderMijnReserveringen) window.renderMijnReserveringen();
+    if (window.renderStatistiekenTab) window.renderStatistiekenTab();
+    if (window.renderReserveringsGrid) window.renderReserveringsGrid();
+
+    // 4. Synchroniseer naar Cloud instellingen/verwijderde_items
+    if (window.syncVerwijderdeItemsToCloud) {
+        window.syncVerwijderdeItemsToCloud().catch(console.warn);
+    }
+
+    // 5. Verwijder uit Cloud Firestore collectie 'reserveringen'
+    if (window.deleteReserveringFromCloud) {
+        try {
+            await window.deleteReserveringFromCloud(id, docId, targetRes);
+        } catch (e) {
+            console.warn("Cloud delete reservering fout:", e);
+        }
+    }
+};
+
+window.openBewerkReserveringModal = function(id, event) {
+    if (event && event.preventDefault) event.preventDefault();
+    if (event && event.stopPropagation) event.stopPropagation();
+
+    const r = reserveringen.find(x => x.id == id || String(x.id) === String(id));
+    if (!r) {
+        alert("⚠️ Reservering niet gevonden.");
+        return;
+    }
+
+    const modal = document.getElementById('modalReserveringBewerken');
+    if (!modal) return;
+
+    if (document.getElementById('bewerkResId')) document.getElementById('bewerkResId').value = r.id;
+    if (document.getElementById('bewerkResLeerkracht')) document.getElementById('bewerkResLeerkracht').value = r.leerkracht || '';
+    if (document.getElementById('bewerkResEmail')) document.getElementById('bewerkResEmail').value = r.aanvragerEmail || '';
+    if (document.getElementById('bewerkResStatus')) document.getElementById('bewerkResStatus').value = r.status || 'In afwachting';
+    if (document.getElementById('bewerkResOpmerking')) document.getElementById('bewerkResOpmerking').value = r.opmerking || r.toelichting || '';
+
+    // Kisten dropdown
+    const kistSelect = document.getElementById('bewerkResKist');
+    if (kistSelect) {
+        const materialen = Array.from(new Set([
+            ...leskisten.map(k => k.naam || k.titel),
+            ...reserveringen.map(res => res.kist),
+            'mTiny', 'VR Brillen set 1 (4 items)', 'VR Brillen set 2 (4 items)', 'Greenscreenbox nr. 1', 'Greenscreenbox nr. 2', 'Greenscreenbox nr. 3',
+            'Infento Talent Kit (groepsset)', 'Infento: discovery set (groepsset)', 'Lego Education Spike Essential (6 boxen)', 'Lego Education Spike Prime (6 boxen)',
+            'Lego Education Bricq (2 items)', 'Micro:bit groepsset (20+ items)', 'Photon Robot', 'Dash Robot', '3d pennen groepsset (5 items)',
+            '3D printer nr. 1', '3d printer nr. 2', 'Intelino groepsset (4 items)', 'Osmo pakket A (2 items)', 'Osmo pakket B (2 items)',
+            'Sphero Indi groepsset (8 items)', 'Sphero Mini', 'Ozobot groepsset (12 items)', 'Beaverbot 1', 'Beaverbot 2', 'Easi scope (6 items) 1',
+            'Virtuali-Tee', 'Duplo Coding Express', 'Kiene Klanken en vormen', 'Piximakey nr. 1', 'Piximakey nr. 2', 'Podcaststudio klein',
+            'Podcaststudio groot', 'Plugo', 'Makey Makey', '4 iPads', 'N/A (Algemeen)'
+        ].filter(Boolean))).sort((a, b) => a.localeCompare(b, 'nl'));
+
+        kistSelect.innerHTML = materialen.map(m => {
+            const isSel = (m.toLowerCase().trim() === (r.kist || '').toLowerCase().trim()) ? 'selected' : '';
+            return `<option value="${m}" ${isSel}>${m}</option>`;
+        }).join('');
+    }
+
+    // Scholen dropdown
+    const schoolSelect = document.getElementById('bewerkResSchool');
+    if (schoolSelect) {
+        schoolSelect.innerHTML = scholen.map(s => {
+            const isSel = (s.naam.toLowerCase().trim() === (r.school || '').toLowerCase().trim()) ? 'selected' : '';
+            return `<option value="${s.naam}" ${isSel}>${s.naam}</option>`;
+        }).join('');
+    }
+
+    // Periodes dropdown
+    const periodeSelect = document.getElementById('bewerkResPeriode');
+    if (periodeSelect) {
+        const rPeriodeId = r.periodeId || (window.vindPeriode ? window.vindPeriode(r)?.id : null);
+        periodeSelect.innerHTML = periodes.map(p => {
+            const isSel = (p.id == rPeriodeId || String(p.id) === String(rPeriodeId)) ? 'selected' : '';
+            return `<option value="${p.id}" ${isSel}>${p.naam} (${window.formatteerDatumNL(p.start)} t/m ${window.formatteerDatumNL(p.eind)})</option>`;
+        }).join('');
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.slaBewerkteReserveringOp = async function(event) {
+    if (event && event.preventDefault) event.preventDefault();
+
+    const id = document.getElementById('bewerkResId')?.value;
+    const kist = document.getElementById('bewerkResKist')?.value;
+    const leerkracht = document.getElementById('bewerkResLeerkracht')?.value.trim();
+    const email = document.getElementById('bewerkResEmail')?.value.trim();
+    const school = document.getElementById('bewerkResSchool')?.value;
+    const periodeId = document.getElementById('bewerkResPeriode')?.value;
+    const status = document.getElementById('bewerkResStatus')?.value || 'In afwachting';
+    const opmerking = document.getElementById('bewerkResOpmerking')?.value.trim();
+    const btn = document.getElementById('btnOpslaanBewerkteReservering');
+
+    if (!id || !kist || !leerkracht || !email || !school || !periodeId) {
+        alert("⚠️ Vul alstublieft alle verplichte velden in.");
+        return;
+    }
+
+    const rIdx = reserveringen.findIndex(x => x.id == id || String(x.id) === String(id));
+    if (rIdx === -1) {
+        alert("⚠️ Reservering niet gevonden.");
+        return;
+    }
+
+    const origBtnText = btn ? btn.innerText : '';
+    if (btn) {
+        btn.innerText = '⏳ Bezig met opslaan...';
+        btn.disabled = true;
+    }
+
+    const gekozenPeriodeObj = periodes.find(p => p.id == periodeId || String(p.id) === String(periodeId));
+    const gekozenPeriodeNaam = gekozenPeriodeObj ? gekozenPeriodeObj.naam : `Periode ${periodeId} schooljaar 2026/2027`;
+
+    // Pas de reservering aan
+    reserveringen[rIdx].kist = kist;
+    reserveringen[rIdx].leerkracht = leerkracht;
+    reserveringen[rIdx].aanvragerEmail = email;
+    reserveringen[rIdx].school = school;
+    reserveringen[rIdx].periodeId = parseInt(periodeId) || periodeId;
+    reserveringen[rIdx].periode = gekozenPeriodeNaam;
+    reserveringen[rIdx].periodeNaam = gekozenPeriodeNaam;
+    reserveringen[rIdx].status = status;
+    reserveringen[rIdx].toelichting = opmerking;
+    reserveringen[rIdx].opmerking = opmerking;
+
+    slaDataOp();
+
+    if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+    if (window.updateKalenderEnLijst) window.updateKalenderEnLijst();
+    if (window.renderMijnReserveringen) window.renderMijnReserveringen();
+    if (window.renderStatistiekenTab) window.renderStatistiekenTab();
+    if (window.renderReserveringsGrid) window.renderReserveringsGrid();
+
+    // Sla direct op in Cloud Firestore
+    if (window.updateChecklistInCloud) {
+        try {
+            await window.updateChecklistInCloud(id, {
+                kist: kist,
+                leerkracht: leerkracht,
+                aanvragerEmail: email,
+                school: school,
+                periodeId: parseInt(periodeId) || periodeId,
+                periode: gekozenPeriodeNaam,
+                periodeNaam: gekozenPeriodeNaam,
+                status: status,
+                toelichting: opmerking,
+                opmerking: opmerking
+            });
+        } catch (err) {
+            console.warn("Cloud update reservering waarschuwing:", err);
+        }
+    }
+
+    if (btn) {
+        btn.innerText = origBtnText;
+        btn.disabled = false;
+    }
+
+    window.sluitAlleModals();
+    alert(`✅ Reservering voor '${kist}' (${leerkracht}) is succesvol bijgewerkt!`);
+};
 window.updateChecklist = async function(id, veld, waarde) { let r = reserveringen.find(x => x.id == id); if(r) r[veld] = waarde; slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.updateChecklistInCloud) window.updateChecklistInCloud(id, { [veld]: waarde }); }
 
 window.stuurFeedbackFormulier = function(resId) {
@@ -4227,30 +7913,145 @@ window.bekijkIngevuldeFeedback = function(resId) {
 
 window.toggleMeldingStatus = async function(id) { let m = meldingen.find(x => x.id == id); if(m) { m.status = m.status === 'Open' ? 'Opgelost' : 'Open'; slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.updateMeldingStatusInCloud) await window.updateMeldingStatusInCloud(id, m.status); } }
 window.deleteMelding = async function(id) { if(confirm("Weet je zeker dat je deze melding wilt verwijderen?")) { meldingen = meldingen.filter(m => m.id != id); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.deleteMeldingFromCloud) await window.deleteMeldingFromCloud(id); } }
-window.deletePeriode = function(id) { if(confirm("Weet je zeker dat je deze periode wilt verwijderen?")) { periodes = periodes.filter(p => p.id != id); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.deletePeriodeFromCloud) window.deletePeriodeFromCloud(id); } }
+window.deletePeriode = async function(id) {
+    if (confirm("Weet je zeker dat je deze periode wilt verwijderen?")) {
+        const idStr = id.toString();
+        const pObj = periodes.find(p => p.id == id || String(p.id) === idStr);
+        const pNum = pObj ? window.getPeriodeNummer(pObj) : null;
+        const docId = pObj ? pObj._docId : null;
+
+        if (!verwijderdePeriodes.includes(idStr)) {
+            verwijderdePeriodes.push(idStr);
+        }
+        if (pNum && !verwijderdePeriodes.includes(String(pNum))) {
+            verwijderdePeriodes.push(String(pNum));
+        }
+        if (docId && !verwijderdePeriodes.includes(docId)) {
+            verwijderdePeriodes.push(docId);
+        }
+        localStorage.setItem('ww_verwijderde_periodes_v1', JSON.stringify(verwijderdePeriodes));
+
+        periodes = periodes.filter(p => p.id != id && String(p.id) !== idStr && (!pNum || window.getPeriodeNummer(p) !== pNum));
+        slaDataOp();
+
+        if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+        if (window.updateKalenderEnLijst) window.updateKalenderEnLijst();
+
+        if (window.syncVerwijderdeItemsToCloud) {
+            window.syncVerwijderdeItemsToCloud().catch(console.warn);
+        }
+
+        if (window.deletePeriodeFromCloud) {
+            try {
+                await window.deletePeriodeFromCloud(id, docId, pNum);
+            } catch(e) {
+                console.warn("Cloud delete periode fout:", e);
+            }
+        }
+    }
+};
 window.deleteSchool = function(id) { if(confirm("Weet je zeker dat je deze school/locatie wilt verwijderen?")) { scholen = scholen.filter(s => s.id != id); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.deleteSchoolFromCloud) window.deleteSchoolFromCloud(id); } }
-window.deleteMateriaal = function(id) { if(confirm("Weet je zeker dat je dit materiaal wilt verwijderen?")) { leskisten = leskisten.filter(k => k.id != id); slaDataOp(); if(document.getElementById('leskistenContainer')) window.renderReserveringsGrid(); if(window.deleteMateriaalFromCloud) window.deleteMateriaalFromCloud(id); } }
+window.deleteMateriaal = async function(id, event) {
+    if (event) {
+        event.stopPropagation();
+        event.preventDefault();
+    }
+    const targetKist = leskisten.find(k => k.id == id || String(k.id) === String(id));
+    const kistNaam = targetKist ? targetKist.naam : `Materiaal #${id}`;
+    if (!confirm(`Weet je zeker dat je "${kistNaam}" definitief wilt verwijderen?\n\nDit materiaal verdwijnt direct uit het overzicht en kan niet meer gereserveerd worden.`)) {
+        return;
+    }
+
+    const idStr = String(id);
+    const docId = targetKist && targetKist._docId ? targetKist._docId : idStr;
+
+    // 1. Voeg toe aan lokale en cloud tombstones (UITSLUITEND IDs, NOOIT namen)
+    if (!verwijderdeMaterialen.includes(idStr)) verwijderdeMaterialen.push(idStr);
+    if (docId && !verwijderdeMaterialen.includes(docId)) verwijderdeMaterialen.push(docId);
+    localStorage.setItem('ww_verwijderde_materialen_v1', JSON.stringify(verwijderdeMaterialen));
+
+    // 2. Filter direct uit het lokale geheugen
+    leskisten = leskisten.filter(k => k && k.id != id && String(k.id) !== idStr && (!docId || k._docId !== docId));
+    slaDataOp();
+
+    // 3. Sluit alle eventuele openstaande modals
+    if (typeof window.sluitAlleModals === 'function') window.sluitAlleModals();
+
+    // 4. Update direct beide weergaves: beheerdersportaal tabel én reserveringspagina grid
+    if (typeof renderBeheerdersTabellen === 'function') renderBeheerdersTabellen();
+    if (window.renderReserveringsGrid) window.renderReserveringsGrid();
+
+    // 5. Synchroniseer de verwijderde items lijst naar Firestore
+    if (window.syncVerwijderdeItemsToCloud) {
+        window.syncVerwijderdeItemsToCloud().catch(console.warn);
+    }
+
+    // 6. Verwijder de documenten permanent uit Cloud Firestore
+    if (window.deleteMateriaalFromCloud) {
+        try {
+            await window.deleteMateriaalFromCloud(id, docId, targetKist);
+        } catch(e) {
+            console.warn("Cloud delete materiaal fout:", e);
+        }
+    }
+};
 window.deleteLesidee = function(id) { if(confirm("Weet je zeker dat je dit lesidee wilt verwijderen?")) { lesideeen = lesideeen.filter(i => i.id != id); slaDataOp(); if(document.getElementById('lesideeenContainer')) window.renderLesideeenGrid(); if(window.deleteLesideeFromCloud) window.deleteLesideeFromCloud(id); } }
 window.voegBeheerderToe = async function() { const emailInput = document.getElementById('nieuweBeheerderEmail'); const email = emailInput ? emailInput.value.trim().toLowerCase() : ""; if(!email || !email.includes('@')) { alert("⚠️ Vul een geldig e-mailadres in."); return; } if(beheerdersLijst.some(b => b.email === email)) { alert("ℹ Dit e-mailadres is al een beheerder."); emailInput.value = ""; return; } const newData = { id: Date.now(), email: email }; beheerdersLijst.push(newData); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.saveBeheerderToCloud) { await window.saveBeheerderToCloud(newData); emailInput.value = ""; alert("✅ E-mailadres succesvol toegevoegd als beheerder!"); } else { alert("❌ Kan niet verbinden met de Cloud."); } }
-window.verwijderBeheerder = async function(id) { if(confirm("Weet je zeker dat je de beheerdersrechten van dit e-mailadres wilt intrekken?")) { beheerdersLijst = beheerdersLijst.filter(b => b.id != id); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.deleteBeheerderFromCloud) await window.deleteBeheerderFromCloud(id); } }
+window.verwijderBeheerder = async function(id) { if(confirm("Weet je zeker dat je de beheerdersrechten van dit e-mailadres wilt intrekken?")) { const target = beheerdersLijst.find(b => b.id == id); beheerdersLijst = beheerdersLijst.filter(b => b.id != id); slaDataOp(); if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); if(window.deleteBeheerderFromCloud) await window.deleteBeheerderFromCloud(id, target ? target.email : null); } }
 
 // Open Modals
 window.openPeriodeModal = function(id = null) { const form = document.getElementById('periodeForm'); if(form) form.reset(); if(id) { document.getElementById('modalPeriodeTitle').innerText = "Periode Bewerken"; const per = periodes.find(p => p.id == id); if(document.getElementById('editPeriodeId')) document.getElementById('editPeriodeId').value = per.id; if(document.getElementById('periodeNaam')) document.getElementById('periodeNaam').value = per.naam; if(document.getElementById('periodeStart')) document.getElementById('periodeStart').value = per.start; if(document.getElementById('periodeEind')) document.getElementById('periodeEind').value = per.eind; } else { document.getElementById('modalPeriodeTitle').innerText = "Nieuwe Periode Aanmaken"; if(document.getElementById('editPeriodeId')) document.getElementById('editPeriodeId').value = ""; } const m = document.getElementById('periodeModal'); if(m) m.style.display = 'flex'; }
 window.openSchoolModal = function(id = null) { const form = document.getElementById('schoolForm'); if(form) form.reset(); if(id) { document.getElementById('modalSchoolTitle').innerText = "School/Locatie Bewerken"; const sch = scholen.find(s => s.id == id); if(document.getElementById('editSchoolId')) document.getElementById('editSchoolId').value = sch.id; if(document.getElementById('schoolNaam')) document.getElementById('schoolNaam').value = sch.naam; } else { document.getElementById('modalSchoolTitle').innerText = "Nieuwe School/Locatie Aanmaken"; if(document.getElementById('editSchoolId')) document.getElementById('editSchoolId').value = ""; } const m = document.getElementById('schoolModal'); if(m) m.style.display = 'flex'; }
 window.openStoringModal = function() { const form = document.getElementById('storingForm'); if(form) form.reset(); if(document.getElementById('storingFotoPreview')) document.getElementById('storingFotoPreview').innerHTML = ''; if(document.getElementById('storingFotoData')) document.getElementById('storingFotoData').value = ''; const select = document.getElementById('storingKist'); if(select) { select.innerHTML = '<option value="" disabled selected>-- Selecteer een leskist --</option>'; leskisten.forEach(k => select.innerHTML += `<option value="${k.naam}">${k.naam}</option>`); } const m = document.getElementById('storingModal'); if(m) m.style.display = 'flex'; }
-window.handleMateriaalAfbeeldingUpload = function(event) {
+window.updateMateriaalAfbeeldingPreview = function(src) {
+    const preview = document.getElementById('imagePreview');
+    if (!preview) return;
+    const val = (src || '').trim();
+    if (!val) {
+        preview.innerHTML = '';
+        return;
+    }
+    preview.innerHTML = `
+        <div style="position: relative; display: inline-block; width: 100%; max-width: 320px;">
+            <img src="${val}" style="width: 100%; max-height: 200px; object-fit: cover; border-radius: 8px; border: 1.5px solid #cbd5e1; box-shadow: 0 2px 8px rgba(0,0,0,0.08);" onerror="this.onerror=null; this.src='${defaultImg}';">
+            <button type="button" onclick="window.resetMateriaalAfbeelding()" style="position: absolute; top: 6px; right: 6px; background: rgba(220,38,38,0.9); color: white; border: none; border-radius: 50%; width: 26px; height: 26px; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" title="Verwijder afbeelding">&times;</button>
+        </div>
+    `;
+};
+
+window.resetMateriaalAfbeelding = function() {
+    const input = document.getElementById('editAfbeelding');
+    if (input) input.value = '';
+    const fileInput = document.getElementById('editAfbeeldingFile');
+    if (fileInput) fileInput.value = '';
+    const preview = document.getElementById('imagePreview');
+    if (preview) preview.innerHTML = '';
+};
+
+window.handleMateriaalAfbeeldingUpload = async function(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        const hiddenInput = document.getElementById('editAfbeelding');
-        if (hiddenInput) hiddenInput.value = e.target.result;
-        const preview = document.getElementById('imagePreview');
-        if (preview) {
-            preview.innerHTML = `<img src="${e.target.result}" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">`;
-        }
-    };
-    reader.readAsDataURL(file);
+    
+    const preview = document.getElementById('imagePreview');
+    if (preview) {
+        preview.innerHTML = `<div style="font-size: 13px; color: #64748b; padding: 10px 0;">⏳ Afbeelding verwerken en optimaliseren...</div>`;
+    }
+
+    try {
+        const compressedDataUrl = await window.compressImage(file, 800, 600, 0.78);
+        const input = document.getElementById('editAfbeelding');
+        if (input) input.value = compressedDataUrl;
+        window.updateMateriaalAfbeeldingPreview(compressedDataUrl);
+    } catch(err) {
+        console.warn("Fout bij optimaliseren afbeelding:", err);
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const input = document.getElementById('editAfbeelding');
+            if (input) input.value = e.target.result;
+            window.updateMateriaalAfbeeldingPreview(e.target.result);
+        };
+        reader.readAsDataURL(file);
+    }
 };
 
 window.handlePdfUpload = function(event) {
@@ -4416,6 +8217,61 @@ window.handleStoringFotoUpload = function(event) {
     reader.readAsDataURL(file);
 };
 
+let currentGalerijFotos = [];
+
+window.renderGalerijPreview = function() {
+    const container = document.getElementById('galerijPreviewContainer');
+    if (!container) return;
+    if (!currentGalerijFotos || currentGalerijFotos.length === 0) {
+        container.innerHTML = '<span style="font-size: 12px; color: #94a3b8; font-style: italic; grid-column: 1 / -1;">Nog geen extra praktijkfoto\'s toegevoegd.</span>';
+        return;
+    }
+    container.innerHTML = currentGalerijFotos.map((src, idx) => `
+        <div class="admin-galerij-item">
+            <img src="${escapeHtml(src)}" alt="Foto ${idx + 1}">
+            <button type="button" class="btn-remove-galerij" onclick="window.removeGalerijFoto(${idx})" title="Verwijder foto">✕</button>
+        </div>
+    `).join('');
+};
+
+window.handleGalerijUpload = async function(event) {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        try {
+            let dataUrl = await new Promise((resolve) => {
+                const r = new FileReader();
+                r.onload = e => resolve(e.target.result);
+                r.readAsDataURL(file);
+            });
+            if (typeof window.compressImage === 'function') {
+                dataUrl = await window.compressImage(dataUrl, 800, 600, 0.75);
+            }
+            currentGalerijFotos.push(dataUrl);
+        } catch(err) {
+            console.error("Fout bij foto upload:", err);
+        }
+    }
+    event.target.value = '';
+    window.renderGalerijPreview();
+};
+
+window.addGalerijUrl = function() {
+    const input = document.getElementById('editGalerijUrlInput');
+    if (!input) return;
+    const val = input.value.trim();
+    if (!val) return;
+    currentGalerijFotos.push(val);
+    input.value = '';
+    window.renderGalerijPreview();
+};
+
+window.removeGalerijFoto = function(idx) {
+    currentGalerijFotos.splice(idx, 1);
+    window.renderGalerijPreview();
+};
+
 window.openMateriaalModal = function(id = null) { 
     const form = document.getElementById('editLeskistForm'); 
     if(form) form.reset(); 
@@ -4429,9 +8285,10 @@ window.openMateriaalModal = function(id = null) {
         const kist = leskisten.find(k => k.id == id); 
         if (kist) {
             if(document.getElementById('editKistId')) document.getElementById('editKistId').value = kist.id; 
-            if(document.getElementById('editAfbeelding')) document.getElementById('editAfbeelding').value = kist.afbeelding || defaultImg; 
+            const afbVal = (kist.afbeelding && kist.afbeelding !== defaultImg) ? kist.afbeelding : '';
+            if(document.getElementById('editAfbeelding')) document.getElementById('editAfbeelding').value = afbVal; 
             let imgSource = kist.afbeelding && kist.afbeelding.startsWith('data:image') ? kist.afbeelding : (kist.afbeelding || defaultImg); 
-            if(document.getElementById('imagePreview')) document.getElementById('imagePreview').innerHTML = `<img src="${imgSource}" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px;">`; 
+            if(window.updateMateriaalAfbeeldingPreview) window.updateMateriaalAfbeeldingPreview(imgSource);
             if(document.getElementById('editNaam')) document.getElementById('editNaam').value = kist.naam || ""; 
             if(document.getElementById('editTag')) document.getElementById('editTag').value = kist.tag || ""; 
             if(document.getElementById('editDoelgroep')) document.getElementById('editDoelgroep').value = kist.doelgroep || ""; 
@@ -4439,8 +8296,11 @@ window.openMateriaalModal = function(id = null) {
             if(document.getElementById('editBeschrijving')) document.getElementById('editBeschrijving').value = kist.beschrijving || ""; 
             if(document.getElementById('editInhoud')) document.getElementById('editInhoud').value = kist.inhoud || ""; 
             if(document.getElementById('editVideo')) document.getElementById('editVideo').value = kist.videoUrl || ""; 
+            if(document.getElementById('editExterneLink')) document.getElementById('editExterneLink').value = kist.externeLink || ""; 
+            if(document.getElementById('editExterneLinkTitel')) document.getElementById('editExterneLinkTitel').value = kist.externeLinkTitel || ""; 
             if(document.getElementById('editBeschikbaar')) document.getElementById('editBeschikbaar').checked = kist.beschikbaar !== false; 
             currentPdfs = (kist.pdfs && Array.isArray(kist.pdfs)) ? JSON.parse(JSON.stringify(kist.pdfs)) : []; 
+            currentGalerijFotos = (kist.galerij && Array.isArray(kist.galerij)) ? [...kist.galerij] : [];
 
             // Laad eventuele ontbrekende bestandsdata asynchroon uit IndexedDB
             currentPdfs.forEach(p => {
@@ -4448,6 +8308,10 @@ window.openMateriaalModal = function(id = null) {
                     AttachmentStore.getFile(p.fileId).then(d => {
                         if (d) {
                             p.data = d;
+                            if (kist && kist.pdfs) {
+                                const matched = kist.pdfs.find(kp => kp.fileId === p.fileId || kp.naam === p.naam);
+                                if (matched) matched.data = d;
+                            }
                             window.updatePdfPreview();
                         }
                     });
@@ -4457,15 +8321,21 @@ window.openMateriaalModal = function(id = null) {
     } else { 
         document.getElementById('modalMateriaalTitle').innerText = "Nieuw Materiaal Toevoegen"; 
         if(document.getElementById('editKistId')) document.getElementById('editKistId').value = ""; 
-        if(document.getElementById('editAfbeelding')) document.getElementById('editAfbeelding').value = defaultImg; 
+        if(document.getElementById('editAfbeelding')) document.getElementById('editAfbeelding').value = ""; 
         if(document.getElementById('imagePreview')) document.getElementById('imagePreview').innerHTML = ""; 
+        if(document.getElementById('editExterneLink')) document.getElementById('editExterneLink').value = ""; 
+        if(document.getElementById('editExterneLinkTitel')) document.getElementById('editExterneLinkTitel').value = ""; 
         if(document.getElementById('editBeschikbaar')) document.getElementById('editBeschikbaar').checked = true; 
         currentPdfs = []; 
+        currentGalerijFotos = [];
     } 
 
     if(window.updatePdfPreview) window.updatePdfPreview(); 
+    if(window.renderGalerijPreview) window.renderGalerijPreview();
     const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
     if (submitBtn) { submitBtn.innerText = "Opslaan"; submitBtn.disabled = false; }
+    const delBtn = document.getElementById('btnDeleteKistFromModal');
+    if (delBtn) delBtn.style.display = id ? 'flex' : 'none';
     const m = document.getElementById('editLeskistModal'); 
     if(m) m.style.display = 'flex'; 
 };
@@ -5010,7 +8880,7 @@ window.saveFeedbackConfig = async function() {
     if (saveIcon) saveIcon.innerText = '✅';
     setTimeout(() => { if (saveIcon) saveIcon.innerText = '💾'; }, 2000);
 
-    alert("✅ Feedbackformulier configuratie succesvol opgeslagen!\n\nAlle wijzigingen in vragen, titels en opties zijn nu direct actief in het live feedbackformulier.");
+    alert("✅ Feedbackformulier configuratie succesvol opgeslagen!\\n\\nAlle wijzigingen in vragen, titels en opties zijn nu direct actief in het live feedbackformulier.");
 };
 
 window.resetFeedbackConfig = async function() {
@@ -5124,7 +8994,7 @@ window.saveEmailTemplate = async function() {
         if (saveIcon) saveIcon.innerText = "💾";
     }, 2000);
 
-    alert("✅ E-mailtemplate voor goedkeuringen is succesvol opgeslagen!\n\nWanneer je een reservering goedkeurt, wordt voortaan deze aangepaste tekst en onderwerp klaargezet in Microsoft Outlook.");
+    alert("✅ E-mailtemplate voor goedkeuringen is succesvol opgeslagen!\\n\\nWanneer je een reservering goedkeurt, wordt voortaan deze aangepaste tekst en onderwerp klaargezet in Microsoft Outlook.");
 };
 
 window.resetEmailTemplate = async function() {
@@ -5169,12 +9039,351 @@ window.testGoedkeuringsMail = function() {
 
 const historischeReserveringenData = [
   {
+    "id": 3001,
+    "kist": "N/A",
+    "leerkracht": "Eleonora Hendriks-Knuiman",
+    "school": "Sterrenbos",
+    "aanvragerEmail": "e.hendriks@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3002,
+    "kist": "VR Brillen set 2 (4 items)",
+    "leerkracht": "Eleonora Hendriks-Knuiman",
+    "school": "Sterrenbos",
+    "aanvragerEmail": "e.hendriks@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3003,
+    "kist": "Sphero Mini",
+    "leerkracht": "Kim Beckers",
+    "school": "Tuin 17",
+    "aanvragerEmail": "k.beckers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3004,
+    "kist": "3d pennen groepsset (5 items)",
+    "leerkracht": "Kim Beckers",
+    "school": "Tuin 17",
+    "aanvragerEmail": "k.beckers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3005,
+    "kist": "Greenscreenstudio groot 1",
+    "leerkracht": "Kim Beckers",
+    "school": "Tuin 17",
+    "aanvragerEmail": "k.beckers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3006,
+    "kist": "Lego Education Spike Essential (6 boxen)",
+    "leerkracht": "Danielle Creuwels",
+    "school": "Tuin 17",
+    "aanvragerEmail": "d.creuwels@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3007,
+    "kist": "Lego Education Bricq (2 items)",
+    "leerkracht": "Timon van Diepen",
+    "school": "Holthuus",
+    "aanvragerEmail": "T.vanDiepen@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3008,
+    "kist": "Kiene Klanken en vormen",
+    "leerkracht": "Alice Zweers",
+    "school": "Startblok",
+    "aanvragerEmail": "a.zweers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3009,
+    "kist": "Ozobot groepsset (12 items)",
+    "leerkracht": "Doris Hoogveld",
+    "school": "Stap voor Stap",
+    "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3010,
+    "kist": "Osmo pakket A (2 items)",
+    "leerkracht": "Lise Visser",
+    "school": "Elstar",
+    "aanvragerEmail": "l.visser@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3011,
+    "kist": "Osmo pakket B (2 items)",
+    "leerkracht": "Lise Visser",
+    "school": "Elstar",
+    "aanvragerEmail": "l.visser@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3012,
+    "kist": "4 iPads",
+    "leerkracht": "Kim Beckers",
+    "school": "Tuin 17",
+    "aanvragerEmail": "k.beckers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3013,
+    "kist": "Intelino groepsset (4 items)",
+    "leerkracht": "Doris Hoogveld",
+    "school": "Stap voor Stap",
+    "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3014,
+    "kist": "Greenscreenbox nr. 2",
+    "leerkracht": "Sterre Witpeerd",
+    "school": "Elstar",
+    "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3015,
+    "kist": "Greenscreenbox nr. 3",
+    "leerkracht": "Sterre Witpeerd",
+    "school": "Elstar",
+    "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3016,
+    "kist": "Beaverbot 1",
+    "leerkracht": "Kim Beckers",
+    "school": "Tuin 17",
+    "aanvragerEmail": "k.beckers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3017,
+    "kist": "Beaverbot 2",
+    "leerkracht": "Kim Beckers",
+    "school": "Tuin 17",
+    "aanvragerEmail": "k.beckers@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3018,
+    "kist": "Greenscreenstudio klein (1)",
+    "leerkracht": "Esther Aukes",
+    "school": "Sunte Werfert",
+    "aanvragerEmail": "e.aukes@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3019,
+    "kist": "Greenscreenstudio klein (1)",
+    "leerkracht": "Birgit Van Hal",
+    "school": "Sunte Werfert",
+    "aanvragerEmail": "b.vanhal@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3020,
+    "kist": "Duplo Coding Express",
+    "leerkracht": "Paul Baayens",
+    "school": "Esdoorn",
+    "aanvragerEmail": "p.baayens@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3021,
+    "kist": "Easi scope (6 items) 1",
+    "leerkracht": "Günther Wüpping",
+    "school": "Sint Jacobusschool",
+    "aanvragerEmail": "g.wupping@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3022,
+    "kist": "Podcaststudio groot",
+    "leerkracht": "Heli Schouten",
+    "school": "Startblok",
+    "aanvragerEmail": "h.schouten@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": "Is deze eventueel iets eerder verkrijgbaar?"
+  },
+  {
+    "id": 3023,
+    "kist": "Infento Talent Kit (groepsset)",
+    "leerkracht": "Linda Bouwmeister - Rikken",
+    "school": "Sterrenbos",
+    "aanvragerEmail": "l.bouwmeister@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "Geaccepteerd",
+    "toelichting": "Groep 8a"
+  },
+  {
+    "id": 3024,
+    "kist": "Sphero Indi groepsset (8 items)",
+    "leerkracht": "Nicole Storteler",
+    "school": "Stap voor Stap",
+    "aanvragerEmail": "n.storteler@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3025,
+    "kist": "Cue Robot",
+    "leerkracht": "Machel Haag",
+    "school": "Esdoorn",
+    "aanvragerEmail": "m.haag@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3026,
+    "kist": "Makey Makey",
+    "leerkracht": "Machel Haag",
+    "school": "Esdoorn",
+    "aanvragerEmail": "m.haag@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3027,
+    "kist": "Lego Education Spike Prime (6 boxen)",
+    "leerkracht": "Machel Haag",
+    "school": "Esdoorn",
+    "aanvragerEmail": "m.haag@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+  {
+    "id": 3028,
+    "kist": "Greenscreenstudio groot 2",
+    "leerkracht": "Milan Vigilante",
+    "school": "Okkernoot",
+    "aanvragerEmail": "m.vigilante@wonderwijs.nl",
+    "periode": "Periode 3 schooljaar 2026/2027",
+    "periodeNaam": "Periode 3 schooljaar 2026/2027",
+    "periodeId": 3,
+    "status": "In afwachting",
+    "toelichting": ""
+  },
+
+  {
     "id": 4001,
     "kist": "mTiny",
     "leerkracht": "Myra Janssen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "myra.janssen@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5184,7 +9393,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5194,7 +9405,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5204,7 +9417,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5214,7 +9429,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5224,7 +9441,9 @@ const historischeReserveringenData = [
     "leerkracht": "Kim Beckers",
     "school": "Tuin 17",
     "aanvragerEmail": "k.beckers@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5234,7 +9453,9 @@ const historischeReserveringenData = [
     "leerkracht": "Kim Beckers",
     "school": "Tuin 17",
     "aanvragerEmail": "k.beckers@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5244,7 +9465,9 @@ const historischeReserveringenData = [
     "leerkracht": "Timon van Diepen",
     "school": "Holthuus",
     "aanvragerEmail": "T.vanDiepen@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5254,7 +9477,9 @@ const historischeReserveringenData = [
     "leerkracht": "Doris Hoogveld",
     "school": "Stap voor Stap",
     "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5264,7 +9489,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5274,7 +9501,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5284,7 +9513,9 @@ const historischeReserveringenData = [
     "leerkracht": "Fraukje Berndsen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "f.berndsen@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5294,7 +9525,9 @@ const historischeReserveringenData = [
     "leerkracht": "Foekje Bras",
     "school": "Elstar",
     "aanvragerEmail": "f.bras@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5304,7 +9537,9 @@ const historischeReserveringenData = [
     "leerkracht": "Foekje Bras",
     "school": "Elstar",
     "aanvragerEmail": "f.bras@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5314,7 +9549,9 @@ const historischeReserveringenData = [
     "leerkracht": "Judith Stassen-Liefrink",
     "school": "SamSam",
     "aanvragerEmail": "j.stassen@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5324,7 +9561,9 @@ const historischeReserveringenData = [
     "leerkracht": "Linda Bouwmeister - Rikken",
     "school": "Sterrenbos",
     "aanvragerEmail": "l.bouwmeister@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": "Groep 8A"
   },
@@ -5334,7 +9573,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sanne Bedeaux",
     "school": "Tichelaar",
     "aanvragerEmail": "s.bedeaux@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5344,7 +9585,9 @@ const historischeReserveringenData = [
     "leerkracht": "Karin Wilmink-Nab",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "k.nab@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5354,7 +9597,9 @@ const historischeReserveringenData = [
     "leerkracht": "Nicole Storteler",
     "school": "Stap voor Stap",
     "aanvragerEmail": "n.storteler@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5364,7 +9609,9 @@ const historischeReserveringenData = [
     "leerkracht": "Nicole Storteler",
     "school": "Stap voor Stap",
     "aanvragerEmail": "n.storteler@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5374,7 +9621,9 @@ const historischeReserveringenData = [
     "leerkracht": "Else-marije van de Werken",
     "school": "Startblok",
     "aanvragerEmail": "e.vandewerken@wonderwijs.nl",
-    "periode": "Periode 4 schooljaar 2026/2027",\n    "periodeNaam": "Periode 4 schooljaar 2026/2027",\n    "periodeId": 4,
+    "periode": "Periode 4 schooljaar 2026/2027",
+    "periodeNaam": "Periode 4 schooljaar 2026/2027",
+    "periodeId": 4,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5384,7 +9633,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5394,7 +9645,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5404,7 +9657,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5414,7 +9669,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5424,7 +9681,9 @@ const historischeReserveringenData = [
     "leerkracht": "Bram Eerden",
     "school": "(ver)Wonderlab",
     "aanvragerEmail": "b.eerden@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": "Ik werk op de regenboog"
   },
@@ -5434,7 +9693,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5444,7 +9705,9 @@ const historischeReserveringenData = [
     "leerkracht": "Robin Knipping",
     "school": "Elstar",
     "aanvragerEmail": "r.knipping@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": "thema 3 groep 7/8"
   },
@@ -5454,7 +9717,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5464,7 +9729,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5474,7 +9741,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5484,7 +9753,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5494,7 +9765,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5504,19 +9777,11 @@ const historischeReserveringenData = [
     "leerkracht": "Fraukje Berndsen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "f.berndsen@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
-  },
-  {
-    "id": 5014,
-    "kist": "3d pennen groepsset (5 items)",
-    "leerkracht": "Test",
-    "school": "(ver)Wonderlab",
-    "aanvragerEmail": "JHendriks@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
-    "status": "In afwachting",
-    "toelichting": "test"
   },
   {
     "id": 5015,
@@ -5524,7 +9789,9 @@ const historischeReserveringenData = [
     "leerkracht": "Myra Janssen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "myra.janssen@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5534,7 +9801,9 @@ const historischeReserveringenData = [
     "leerkracht": "Myra Janssen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "myra.janssen@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5544,7 +9813,9 @@ const historischeReserveringenData = [
     "leerkracht": "Doris Hoogveld",
     "school": "Stap voor Stap",
     "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "Afgewezen",
     "toelichting": ""
   },
@@ -5554,7 +9825,9 @@ const historischeReserveringenData = [
     "leerkracht": "Doris Hoogveld",
     "school": "Stap voor Stap",
     "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5564,7 +9837,9 @@ const historischeReserveringenData = [
     "leerkracht": "Linda Bouwmeister - Rikken",
     "school": "Sterrenbos",
     "aanvragerEmail": "l.bouwmeister@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": "Groep 8A Linda"
   },
@@ -5574,7 +9849,9 @@ const historischeReserveringenData = [
     "leerkracht": "Rody de Vries",
     "school": "Sterrenbos",
     "aanvragerEmail": "r.devries@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5584,7 +9861,9 @@ const historischeReserveringenData = [
     "leerkracht": "Rody de Vries",
     "school": "Sterrenbos",
     "aanvragerEmail": "r.devries@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5594,7 +9873,9 @@ const historischeReserveringenData = [
     "leerkracht": "Rody de Vries",
     "school": "Sterrenbos",
     "aanvragerEmail": "r.devries@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5604,7 +9885,9 @@ const historischeReserveringenData = [
     "leerkracht": "Rody de Vries",
     "school": "Sterrenbos",
     "aanvragerEmail": "r.devries@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5614,7 +9897,9 @@ const historischeReserveringenData = [
     "leerkracht": "Rody de Vries",
     "school": "Sterrenbos",
     "aanvragerEmail": "r.devries@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5624,7 +9909,9 @@ const historischeReserveringenData = [
     "leerkracht": "Rody de Vries",
     "school": "Sterrenbos",
     "aanvragerEmail": "r.devries@wonderwijs.nl",
-    "periode": "Periode 5 schooljaar 2026/2027",\n    "periodeNaam": "Periode 5 schooljaar 2026/2027",\n    "periodeId": 5,
+    "periode": "Periode 5 schooljaar 2026/2027",
+    "periodeNaam": "Periode 5 schooljaar 2026/2027",
+    "periodeId": 5,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5634,7 +9921,9 @@ const historischeReserveringenData = [
     "leerkracht": "Myra Janssen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "myra.janssen@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5644,7 +9933,9 @@ const historischeReserveringenData = [
     "leerkracht": "Jorn Hendriks",
     "school": "Stap voor Stap",
     "aanvragerEmail": "jorn.hendriks@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5654,7 +9945,9 @@ const historischeReserveringenData = [
     "leerkracht": "Koen Bleeker",
     "school": "(ver)Wonderlab",
     "aanvragerEmail": "K.Bleeker@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": "Ik werk op IKC de Regenboog"
   },
@@ -5664,7 +9957,9 @@ const historischeReserveringenData = [
     "leerkracht": "Danielle Creuwels",
     "school": "Tuin 17",
     "aanvragerEmail": "d.creuwels@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5674,7 +9969,9 @@ const historischeReserveringenData = [
     "leerkracht": "Heidi Lentjes-Van Heugten",
     "school": "Sterrenbos",
     "aanvragerEmail": "h.vanheugten@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": "Als het mogelijk is met 1 les begeleiding bij de opstart van het project."
   },
@@ -5684,7 +9981,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5694,7 +9993,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5704,7 +10005,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5714,7 +10017,9 @@ const historischeReserveringenData = [
     "leerkracht": "Lise Visser",
     "school": "Elstar",
     "aanvragerEmail": "l.visser@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5724,7 +10029,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5734,7 +10041,9 @@ const historischeReserveringenData = [
     "leerkracht": "Doris Hoogveld",
     "school": "Stap voor Stap",
     "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "Afgewezen",
     "toelichting": ""
   },
@@ -5744,7 +10053,9 @@ const historischeReserveringenData = [
     "leerkracht": "Doris Hoogveld",
     "school": "Stap voor Stap",
     "aanvragerEmail": "d.hoogveld@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5754,7 +10065,9 @@ const historischeReserveringenData = [
     "leerkracht": "Elize van Tongeren",
     "school": "Startblok",
     "aanvragerEmail": "e.vantongeren@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5764,7 +10077,9 @@ const historischeReserveringenData = [
     "leerkracht": "Jamie Schlief",
     "school": "Holthuus",
     "aanvragerEmail": "j.schlief@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5774,7 +10089,9 @@ const historischeReserveringenData = [
     "leerkracht": "Amanda Beekman",
     "school": "Startblok",
     "aanvragerEmail": "a.beekman@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5784,7 +10101,9 @@ const historischeReserveringenData = [
     "leerkracht": "Amanda Beekman",
     "school": "Startblok",
     "aanvragerEmail": "a.beekman@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5794,7 +10113,9 @@ const historischeReserveringenData = [
     "leerkracht": "Judith Helsen",
     "school": "Abacus",
     "aanvragerEmail": "j.helsen@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5804,7 +10125,9 @@ const historischeReserveringenData = [
     "leerkracht": "Karin Wilmink-Nab",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "k.nab@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5814,7 +10137,9 @@ const historischeReserveringenData = [
     "leerkracht": "Nicole Storteler",
     "school": "Stap voor Stap",
     "aanvragerEmail": "n.storteler@wonderwijs.nl",
-    "periode": "Periode 6 schooljaar 2026/2027",\n    "periodeNaam": "Periode 6 schooljaar 2026/2027",\n    "periodeId": 6,
+    "periode": "Periode 6 schooljaar 2026/2027",
+    "periodeNaam": "Periode 6 schooljaar 2026/2027",
+    "periodeId": 6,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5824,7 +10149,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5834,7 +10161,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5844,7 +10173,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5854,7 +10185,9 @@ const historischeReserveringenData = [
     "leerkracht": "Robin Knipping",
     "school": "Elstar",
     "aanvragerEmail": "r.knipping@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": "thema 4 groep 7/8"
   },
@@ -5864,7 +10197,9 @@ const historischeReserveringenData = [
     "leerkracht": "Lise Visser",
     "school": "Elstar",
     "aanvragerEmail": "l.visser@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5874,7 +10209,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5884,7 +10221,9 @@ const historischeReserveringenData = [
     "leerkracht": "Elize van Tongeren",
     "school": "Startblok",
     "aanvragerEmail": "e.vantongeren@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5894,7 +10233,9 @@ const historischeReserveringenData = [
     "leerkracht": "Paul Baayens",
     "school": "Esdoorn",
     "aanvragerEmail": "p.baayens@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5904,7 +10245,9 @@ const historischeReserveringenData = [
     "leerkracht": "Maaike Dukers",
     "school": "Holthuus",
     "aanvragerEmail": "m.dukers@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5914,7 +10257,9 @@ const historischeReserveringenData = [
     "leerkracht": "Maaike Dukers",
     "school": "Holthuus",
     "aanvragerEmail": "m.dukers@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5924,7 +10269,9 @@ const historischeReserveringenData = [
     "leerkracht": "Nicole Storteler",
     "school": "Stap voor Stap",
     "aanvragerEmail": "n.storteler@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5934,7 +10281,9 @@ const historischeReserveringenData = [
     "leerkracht": "Nienke Stam",
     "school": "Kameleon",
     "aanvragerEmail": "n.stam@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5944,7 +10293,9 @@ const historischeReserveringenData = [
     "leerkracht": "Henriëtte Vergoossen",
     "school": "SamSam",
     "aanvragerEmail": "h.vergoossen@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5954,7 +10305,9 @@ const historischeReserveringenData = [
     "leerkracht": "Annemarie Elkhuizen",
     "school": "Binnenstebuiten",
     "aanvragerEmail": "a.elkhuizen@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5964,7 +10317,9 @@ const historischeReserveringenData = [
     "leerkracht": "Annemarie Elkhuizen",
     "school": "Binnenstebuiten",
     "aanvragerEmail": "a.elkhuizen@wonderwijs.nl",
-    "periode": "Periode 7 schooljaar 2026/2027",\n    "periodeNaam": "Periode 7 schooljaar 2026/2027",\n    "periodeId": 7,
+    "periode": "Periode 7 schooljaar 2026/2027",
+    "periodeNaam": "Periode 7 schooljaar 2026/2027",
+    "periodeId": 7,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5974,7 +10329,9 @@ const historischeReserveringenData = [
     "leerkracht": "Cindy Bakker",
     "school": "Tuin 17",
     "aanvragerEmail": "c.bakker@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5984,7 +10341,9 @@ const historischeReserveringenData = [
     "leerkracht": "Myra Janssen",
     "school": "Sint Jacobusschool",
     "aanvragerEmail": "myra.janssen@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -5994,7 +10353,9 @@ const historischeReserveringenData = [
     "leerkracht": "Eleonora Hendriks-Knuiman",
     "school": "Sterrenbos",
     "aanvragerEmail": "e.hendriks@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6004,7 +10365,9 @@ const historischeReserveringenData = [
     "leerkracht": "Annemarie Elkhuizen",
     "school": "Binnenstebuiten",
     "aanvragerEmail": "a.elkhuizen@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": "Groep 6 roze, Annemarie, a.elkhuizen@wonderwijs.nl"
   },
@@ -6014,7 +10377,9 @@ const historischeReserveringenData = [
     "leerkracht": "Annemarie Elkhuizen",
     "school": "Binnenstebuiten",
     "aanvragerEmail": "a.elkhuizen@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": "Groep 6 roze Annemarie: a.elkhuizen@wonderwijs.nl"
   },
@@ -6024,7 +10389,9 @@ const historischeReserveringenData = [
     "leerkracht": "Judith Stassen-Liefrink",
     "school": "SamSam",
     "aanvragerEmail": "j.stassen@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6034,7 +10401,9 @@ const historischeReserveringenData = [
     "leerkracht": "Robbert van der Linde",
     "school": "Esdoorn",
     "aanvragerEmail": "r.vanderlinde@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6044,7 +10413,9 @@ const historischeReserveringenData = [
     "leerkracht": "Alice Zweers",
     "school": "Startblok",
     "aanvragerEmail": "a.zweers@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6054,7 +10425,9 @@ const historischeReserveringenData = [
     "leerkracht": "Kelly van den Born",
     "school": "Regenboog",
     "aanvragerEmail": "k.vandenborn@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6064,7 +10437,9 @@ const historischeReserveringenData = [
     "leerkracht": "Sterre Witpeerd",
     "school": "Elstar",
     "aanvragerEmail": "s.witpeerd@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6074,7 +10449,9 @@ const historischeReserveringenData = [
     "leerkracht": "Paul Baayens",
     "school": "Esdoorn",
     "aanvragerEmail": "p.baayens@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": "Groepen 1/2"
   },
@@ -6084,7 +10461,9 @@ const historischeReserveringenData = [
     "leerkracht": "Paul Baayens",
     "school": "Esdoorn",
     "aanvragerEmail": "p.baayens@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6094,7 +10473,9 @@ const historischeReserveringenData = [
     "leerkracht": "Lisa Reijmers",
     "school": "Sterrenbos",
     "aanvragerEmail": "l.reijmers@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6104,7 +10485,9 @@ const historischeReserveringenData = [
     "leerkracht": "Amanda Beekman",
     "school": "Startblok",
     "aanvragerEmail": "a.beekman@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6114,7 +10497,9 @@ const historischeReserveringenData = [
     "leerkracht": "Amanda Beekman",
     "school": "Startblok",
     "aanvragerEmail": "a.beekman@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6124,7 +10509,9 @@ const historischeReserveringenData = [
     "leerkracht": "Nicole Storteler",
     "school": "Stap voor Stap",
     "aanvragerEmail": "n.storteler@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6134,7 +10521,9 @@ const historischeReserveringenData = [
     "leerkracht": "Else-marije van de Werken",
     "school": "Startblok",
     "aanvragerEmail": "e.vandewerken@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": "Mocht het eerder kunnen, dan houden we ons aanbevolen."
   },
@@ -6144,7 +10533,9 @@ const historischeReserveringenData = [
     "leerkracht": "Amanda Beekman",
     "school": "Startblok",
     "aanvragerEmail": "a.beekman@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6154,7 +10545,9 @@ const historischeReserveringenData = [
     "leerkracht": "Annemarie Elkhuizen",
     "school": "Binnenstebuiten",
     "aanvragerEmail": "a.elkhuizen@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   },
@@ -6164,7 +10557,9 @@ const historischeReserveringenData = [
     "leerkracht": "Annemarie Elkhuizen",
     "school": "Binnenstebuiten",
     "aanvragerEmail": "a.elkhuizen@wonderwijs.nl",
-    "periode": "Periode 8 schooljaar 2026/2027",\n    "periodeNaam": "Periode 8 schooljaar 2026/2027",\n    "periodeId": 8,
+    "periode": "Periode 8 schooljaar 2026/2027",
+    "periodeNaam": "Periode 8 schooljaar 2026/2027",
+    "periodeId": 8,
     "status": "In afwachting",
     "toelichting": ""
   }
@@ -6182,18 +10577,23 @@ window.importeerHistorischeReserveringen = async function() {
         if (pObj && pObj.naam) {
             r.periode = pObj.naam;
             r.periodeNaam = pObj.naam;
-            if (pObj.id && !r.periodeId) r.periodeId = pObj.id;
+            if (pObj.id) r.periodeId = parseInt(pObj.id);
         } else if (r.periodeId) {
+            r.periodeId = parseInt(r.periodeId);
             r.periode = `Periode ${r.periodeId} schooljaar 2026/2027`;
             r.periodeNaam = `Periode ${r.periodeId} schooljaar 2026/2027`;
         }
     });
 
-    // 1. Zorg dat Periodes 1 t/m 8 bestaan
+    // 1. Zorg dat Periodes 1 t/m 8 canoniek en uniek zijn
+    periodes = window.deduplicatePeriodes(periodes);
     if (typeof defaultWonderwijsPeriodes !== 'undefined' && Array.isArray(defaultWonderwijsPeriodes)) {
         defaultWonderwijsPeriodes.forEach(bp => {
-            if (!periodes.some(p => p.id == bp.id || p.naam === bp.naam)) {
-                periodes.push(bp);
+            if (verwijderdePeriodes.includes(String(bp.id))) return;
+            const pNum = bp.id;
+            const bestaatAl = periodes.some(p => window.getPeriodeNummer(p) === pNum);
+            if (!bestaatAl) {
+                periodes.push({ ...bp });
                 aangepast = true;
                 if (window.savePeriodeToCloud) {
                     window.savePeriodeToCloud(bp).catch(e => console.warn('Cloud periode sync fout:', e));
@@ -6201,6 +10601,7 @@ window.importeerHistorischeReserveringen = async function() {
             }
         });
     }
+    periodes = window.deduplicatePeriodes(periodes);
 
     // 2. Zorg dat alle scholen bestaan
     if (typeof defaultWonderwijsScholen !== 'undefined' && Array.isArray(defaultWonderwijsScholen)) {
@@ -6217,14 +10618,17 @@ window.importeerHistorischeReserveringen = async function() {
         });
     }
 
-    // 3. Importeer alle 100 historische reserveringen (voorkom dubbelingen)
+    // 3. Importeer historische reserveringen (voorkom dubbelingen én verwijderde items)
     if (typeof historischeReserveringenData !== 'undefined' && Array.isArray(historischeReserveringenData)) {
         let nieuwAantal = 0;
         historischeReserveringenData.forEach(hr => {
-            const bestaatAl = reserveringen.some(r => 
-                r.id == hr.id || 
-                (r.kist === hr.kist && r.periodeId == hr.periodeId && (r.aanvragerEmail === hr.aanvragerEmail || r.leerkracht === hr.leerkracht))
-            );
+            const hrIdStr = hr.id.toString();
+            // Als deze reservering door een beheerder is verwijderd of test item is: NOOIT meer opnieuw importeren!
+            if (verwijderdeReserveringen.includes(hrIdStr) || verwijderdeReserveringen.includes(Number(hr.id)) || hrIdStr === '5014' || hr.leerkracht === 'Test') {
+                return;
+            }
+
+            const bestaatAl = reserveringen.some(r => r.id == hr.id || String(r.id) === hrIdStr || (r._docId && r._docId === hrIdStr));
 
             if (!bestaatAl) {
                 const resObj = {
@@ -6244,7 +10648,7 @@ window.importeerHistorischeReserveringen = async function() {
                 reserveringen.push(resObj);
                 nieuwAantal++;
                 aangepast = true;
-                if (window.addReserveringToCloud) {
+                if (window.isCurrentAdmin && window.isCurrentAdmin() && window.addReserveringToCloud) {
                     window.addReserveringToCloud(resObj).catch(e => console.warn('Cloud reservering sync fout:', e));
                 }
             }
@@ -6254,12 +10658,22 @@ window.importeerHistorischeReserveringen = async function() {
         }
     }
 
+    reserveringen.sort((a, b) => {
+        const pA = window.vindPeriode(a);
+        const pB = window.vindPeriode(b);
+        const idA = parseInt(pA ? pA.id : a.periodeId) || 999;
+        const idB = parseInt(pB ? pB.id : b.periodeId) || 999;
+        if (idA !== idB) return idA - idB;
+        return (a.kist || '').localeCompare(b.kist || '', 'nl');
+    });
+
     if (aangepast) {
         slaDataOp();
         if (typeof renderBeheerdersTabellen === 'function') renderBeheerdersTabellen();
         if (typeof window.updateKalenderEnLijst === 'function') window.updateKalenderEnLijst();
         if (typeof window.renderMijnReserveringen === 'function') window.renderMijnReserveringen();
         if (typeof window.renderStatistiekenTab === 'function') window.renderStatistiekenTab();
+        if (typeof window.renderReserveringsGrid === 'function') window.renderReserveringsGrid();
     }
 };
 
@@ -6282,7 +10696,7 @@ window.openHandmatigeReserveringModal = function() {
 
     if (kistSelect) {
         const materialen = Array.from(new Set([
-            ...leskisten.map(k => k.titel),
+            ...leskisten.map(k => k.naam || k.titel),
             ...reserveringen.map(r => r.kist),
             'mTiny', 'VR Brillen set 1 (4 items)', 'VR Brillen set 2 (4 items)', 'Greenscreenbox nr. 1', 'Greenscreenbox nr. 2', 'Greenscreenbox nr. 3',
             'Infento Talent Kit (groepsset)', 'Infento: discovery set (groepsset)', 'Lego Education Spike Essential (6 boxen)', 'Lego Education Spike Prime (6 boxen)',
@@ -6295,6 +10709,19 @@ window.openHandmatigeReserveringModal = function() {
 
         kistSelect.innerHTML = '<option value="">-- Kies lesmateriaal of leskist --</option>' + 
             materialen.map(m => '<option value="' + m + '">' + m + '</option>').join('');
+
+        kistSelect.onchange = function() {
+            const gekozenKist = kistSelect.value;
+            if (!periodeSelect) return;
+            periodeSelect.innerHTML = '<option value="">-- Kies periode --</option>' + 
+                periodes.map(p => {
+                    const bezet = gekozenKist && typeof window.isKistGereserveerdInPeriode === 'function'
+                        ? window.isKistGereserveerdInPeriode(gekozenKist, p.id)
+                        : false;
+                    const statusLabel = bezet ? ' ⚠️ (Al bezet)' : ' ✅ (Vrij)';
+                    return `<option value="${p.id}">${p.naam}${statusLabel} (${window.formatteerDatumNL(p.start)} t/m ${window.formatteerDatumNL(p.eind)})</option>`;
+                }).join('');
+        };
     }
 
     if (schoolSelect) {
@@ -6304,7 +10731,7 @@ window.openHandmatigeReserveringModal = function() {
 
     if (periodeSelect) {
         periodeSelect.innerHTML = '<option value="">-- Kies periode --</option>' + 
-            periodes.map(p => '<option value="' + p.id + '">' + p.naam + ' (' + p.start + ' t/m ' + p.eind + ')</option>').join('');
+            periodes.map(p => '<option value="' + p.id + '">' + p.naam + ' (' + window.formatteerDatumNL(p.start) + ' t/m ' + window.formatteerDatumNL(p.eind) + ')</option>').join('');
     }
 
     const modal = document.getElementById('modalHandmatigeReservering');
@@ -6330,6 +10757,12 @@ window.slaHandmatigeReserveringOp = async function(event) {
         return;
     }
 
+    if (typeof window.isKistGereserveerdInPeriode === 'function' && window.isKistGereserveerdInPeriode(kist, periodeId)) {
+        if (!confirm(`⚠️ Let op: '${kist}' is in de gekozen periode al gereserveerd.\n\nWeet je zeker dat je als beheerder een extra handmatige reservering wilt opslaan voor deze periode?`)) {
+            return;
+        }
+    }
+
     const origBtnText = btn ? btn.innerText : '';
     if (btn) {
         btn.innerText = '⏳ Bezig met opslaan...';
@@ -6351,7 +10784,7 @@ window.slaHandmatigeReserveringOp = async function(event) {
         status: status,
         toelichting: opmerking || '',
         opmerking: opmerking || '',
-        aangevraagdOp: new Date().toISOString().split('T')[0]
+        aangevraagdOp: new Date().toISOString()
     };
 
     reserveringen.unshift(resObj);
@@ -6396,3 +10829,1714 @@ document.addEventListener('DOMContentLoaded', () => {
 if (typeof window.importeerHistorischeReserveringen === 'function') {
     window.importeerHistorischeReserveringen();
 }
+
+// ==========================================
+// E-LEARNING INTERFACE & BEHEER FUNCTIES (CANVA DESIGN SCHOOL STIJL)
+// ==========================================
+window.filterElearning = function(cat) {
+    window._actieveElearningCategorie = cat;
+    const filterBtns = document.querySelectorAll('#elearningFilters .filter-btn');
+    filterBtns.forEach(btn => {
+        if (btn.innerText.includes(cat) || (cat === 'Alle' && btn.innerText.includes('Alle'))) {
+            btn.classList.add('active');
+            btn.style.background = '#8CC63F';
+            btn.style.color = '#ffffff';
+            btn.style.borderColor = 'transparent';
+        } else {
+            btn.classList.remove('active');
+            btn.style.background = '#f1f5f9';
+            btn.style.color = '#475569';
+            btn.style.borderColor = '#cbd5e1';
+        }
+    });
+    if (window.renderElearningGrid) window.renderElearningGrid();
+};
+
+window.zoekElearning = function(term) {
+    window._actieveElearningZoekTerm = term;
+    if (window.renderElearningGrid) window.renderElearningGrid();
+};
+
+window.renderElearningGrid = function() {
+    const grid = document.getElementById('elearningGrid');
+    if (!grid) return;
+    
+    const isBeheerder = typeof window.isCurrentAdmin === 'function' && window.isCurrentAdmin();
+    let list = [...(elearningCursussen || [])];
+    
+    // Sluit dummy 102 altijd uit
+    list = list.filter(c => c && String(c.id) !== '102' && !(c.titel === "Canva voor onderwijs: Hoe begin je met creëren met Canva?" && (!c.lessen || c.lessen.length === 0)));
+
+    // Voor reguliere gebruikers (leerkrachten) worden verborgen cursussen (concept) niet getoond
+    if (!isBeheerder) {
+        list = list.filter(c => c.zichtbaar !== false);
+    }
+    
+    if (window._actieveElearningCategorie && window._actieveElearningCategorie !== 'Alle') {
+        list = list.filter(c => c.categorie === window._actieveElearningCategorie);
+    }
+    
+    if (window._actieveElearningZoekTerm && window._actieveElearningZoekTerm.trim() !== '') {
+        const q = window._actieveElearningZoekTerm.toLowerCase().trim();
+        list = list.filter(c => 
+            (c.titel && c.titel.toLowerCase().includes(q)) ||
+            (c.omschrijving && c.omschrijving.toLowerCase().includes(q)) ||
+            (c.categorie && c.categorie.toLowerCase().includes(q)) ||
+            (c.niveau && c.niveau.toLowerCase().includes(q))
+        );
+    }
+    
+    if (list.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; background: white; border-radius: 16px; border: 1.5px dashed #cbd5e1;">
+                <span style="font-size: 40px; display: block; margin-bottom: 12px;">🔍</span>
+                <h3 style="font-size: 18px; color: #0f172a; margin-bottom: 6px;">Geen cursussen gevonden</h3>
+                <p style="font-size: 14px; color: #64748b; margin-bottom: 16px;">Er zijn geen e-learning modules die voldoen aan je zoekcriteria.</p>
+                <button onclick="window.filterElearning('Alle')" style="background: #8CC63F; color: white; border: none; padding: 8px 18px; border-radius: 10px; font-weight: 700; cursor: pointer;">Toon alle cursussen</button>
+            </div>
+        `;
+        return;
+    }
+    
+    grid.innerHTML = list.map(c => {
+        let thumbSrc = c.thumbnail && c.thumbnail.startsWith('data:image') ? c.thumbnail : (c.thumbnail || 'Verwonderlab.jpg');
+        const lessenCount = (c.lessen && Array.isArray(c.lessen)) ? c.lessen.length : 0;
+        
+        // Bereken voortgang percentage voor deze cursus
+        let totalActs = 0;
+        let completedActs = 0;
+        if (c.lessen && Array.isArray(c.lessen)) {
+            c.lessen.forEach(l => {
+                if (l.activiteiten && Array.isArray(l.activiteiten)) {
+                    l.activiteiten.forEach(a => {
+                        totalActs++;
+                        if (elearningProgress && elearningProgress[a.id]) completedActs++;
+                    });
+                }
+            });
+        }
+        const perc = totalActs > 0 ? Math.round((completedActs / totalActs) * 100) : 0;
+        
+        return `
+            <div class="elearning-card">
+                <div class="elearning-thumbnail-box" onclick="window.openCourseView(${c.id})" style="cursor: pointer;">
+                    <img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(c.titel || 'Cursus')}" loading="lazy">
+                    <div class="elearning-card-badges">
+                        <span class="elearning-cat-badge">${escapeHtml(c.categorie || 'E-Learning')}</span>
+                        <span class="elearning-dur-badge">⏱️ ${escapeHtml(c.duur || 'Zelfstudie')}</span>
+                        ${c.zichtbaar === false ? `<span class="badge-draft-pill" style="font-size: 10.5px; padding: 2px 7px;">👁️‍🗨️ Concept</span>` : ''}
+                    </div>
+                </div>
+                <div class="elearning-card-body">
+                    <div class="elearning-meta-row">
+                        <span>🎯 ${escapeHtml(c.niveau || 'Voor leerkrachten')}</span>
+                        <span>•</span>
+                        <span>⚡ ${lessenCount} lessen</span>
+                    </div>
+                    <h3 class="elearning-card-title" onclick="window.openCourseView(${c.id})" style="cursor: pointer;">${escapeHtml(c.titel || 'Naamloze cursus')}</h3>
+                    <p class="elearning-card-desc">${escapeHtml(c.omschrijving || '')}</p>
+
+                    ${totalActs > 0 ? `
+                        <div style="margin-bottom: 14px;">
+                            <div style="display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: #64748b; margin-bottom: 5px;">
+                                <span>Voortgang</span>
+                                <span>${perc}% (${completedActs}/${totalActs})</span>
+                            </div>
+                            <div style="width: 100%; height: 6px; background: #f1f5f9; border-radius: 9999px; overflow: hidden;">
+                                <div style="width: ${perc}%; height: 100%; background: ${perc === 100 ? '#16a34a' : '#8CC63F'}; transition: width 0.3s ease;"></div>
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <div class="elearning-card-footer">
+                        <span class="elearning-author">
+                            <span>👤</span> ${escapeHtml(c.auteur || 'Wonderwijs')}
+                        </span>
+                        <button type="button" class="btn-elearning-start" onclick="window.openCourseView(${c.id})">
+                            <span>${perc > 0 ? 'Ga verder' : 'Start cursus'}</span> →
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+// ==========================================
+// CANVA DESIGN SCHOOL LESSON HUB WEERGAVE
+// ==========================================
+window.vertaalTypeLabel = function(type) {
+    if (!type) return 'Gids';
+    const t = String(type).toLowerCase().trim();
+    if (t === 'guide' || t === 'gids') return 'Gids';
+    if (t === 'video') return 'Video';
+    if (t === 'cheatsheet' || t === 'spiekbrief') return 'Spiekbrief';
+    if (t === 'opdracht' || t === 'assignment') return 'Opdracht';
+    if (t === 'pdf' || t === 'leskaart' || t === 'leskaart (pdf)') return 'Leskaart (PDF)';
+    return type;
+};
+
+window.openCourseView = function(id) {
+    const cursus = (elearningCursussen || []).find(c => c.id == id);
+    if (!cursus) return;
+    
+    const isBeheerder = typeof window.isCurrentAdmin === 'function' && window.isCurrentAdmin();
+    if (!isBeheerder && cursus.zichtbaar === false) {
+        alert("Deze cursus is momenteel in voorbereiding en nog niet gepubliceerd voor leerkrachten.");
+        return;
+    }
+    
+    window._huidigeCursus = cursus;
+    
+    const overviewView = document.getElementById('elearningOverviewView');
+    const hubView = document.getElementById('elearningCourseHubView');
+    if (overviewView) overviewView.style.display = 'none';
+    if (hubView) hubView.style.display = 'block';
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    // Header gegevens vullen
+    const titleEl = document.getElementById('courseHubTitle');
+    const descEl = document.getElementById('courseHubDesc');
+    const badgesEl = document.getElementById('courseHubHeaderBadges');
+    if (titleEl) titleEl.innerText = cursus.titel || '';
+    if (descEl) descEl.innerText = cursus.omschrijving || '';
+    if (badgesEl) {
+        badgesEl.innerHTML = `
+            <span style="background: #0f172a; color: white; font-size: 11.5px; font-weight: 700; padding: 4px 11px; border-radius: 9999px;">
+                ${escapeHtml(cursus.categorie || 'E-Learning')}
+            </span>
+            <span style="background: rgba(140, 198, 63, 0.15); color: #3f6212; border: 1px solid rgba(140, 198, 63, 0.3); font-size: 11.5px; font-weight: 700; padding: 4px 11px; border-radius: 9999px;">
+                🎯 ${escapeHtml(cursus.niveau || 'Beginner')}
+            </span>
+            ${cursus.zichtbaar === false ? `
+                <span class="badge-draft-pill" style="font-size: 11.5px; padding: 4px 11px;">
+                    👁️‍🗨️ Verborgen voor leerkrachten (Concept)
+                </span>
+            ` : ''}
+        `;
+    }
+
+    // Linker kolom: Lessen Accordion Lijst
+    const lessonsListEl = document.getElementById('courseHubLessonsList');
+    if (lessonsListEl) {
+        const lessen = Array.isArray(cursus.lessen) ? cursus.lessen : [];
+        if (lessen.length === 0) {
+            lessonsListEl.innerHTML = `
+                <div style="background: white; border: 1.5px dashed #cbd5e1; border-radius: 16px; padding: 30px; text-align: center; color: #64748b;">
+                    Nog geen lessen toegevoegd aan deze cursus.
+                </div>
+            `;
+        } else {
+            // Zoek de eerste les die nog NIET voltooid is om direct geopend te tonen
+            const firstIncompleteIdx = lessen.findIndex(les => {
+                const acts = Array.isArray(les.activiteiten) ? les.activiteiten : [];
+                return acts.length > 0 && !acts.every(act => elearningProgress && elearningProgress[act.id]);
+            });
+            const defaultOpenIdx = firstIncompleteIdx !== -1 ? firstIncompleteIdx : 0;
+
+            lessonsListEl.innerHTML = lessen.map((les, lIdx) => {
+                const isActive = lIdx === defaultOpenIdx;
+                const activiteiten = Array.isArray(les.activiteiten) ? les.activiteiten : [];
+
+                const doneCount = activiteiten.filter(act => elearningProgress && elearningProgress[act.id]).length;
+                const isLessonDone = activiteiten.length > 0 && doneCount === activiteiten.length;
+
+                const actHtml = activiteiten.map(act => {
+                    const isDone = elearningProgress && elearningProgress[act.id];
+                    let iconSym = '📋';
+                    if (act.type === 'video') iconSym = '▶';
+                    else if (act.type === 'cheatsheet') iconSym = '📖';
+                    else if (act.type === 'opdracht') iconSym = '✏️';
+                    else if (act.type === 'pdf' || act.pdfUrl) iconSym = '📄';
+
+                    return `
+                        <div class="canva-activity-card ${isDone ? 'completed' : ''}" onclick="window.openCanvaActivity(${cursus.id}, '${les.id}', '${act.id}')">
+                            <div class="canva-activity-info">
+                                <span class="canva-activity-title">${escapeHtml(act.titel || 'Activiteit')}</span>
+                                <span class="canva-activity-subtitle">
+                                    <span>${escapeHtml(window.vertaalTypeLabel(act.typeLabel || act.type))}</span>
+                                    ${act.duur ? `<span>• ⏱️ ${escapeHtml(act.duur)}</span>` : ''}
+                                    ${isDone ? `<span class="canva-activity-done-badge" onclick="window.toggleActivityStatusFromHub(${cursus.id}, '${les.id}', '${act.id}', event)" title="Klik om afronding van dit onderdeel ongedaan te maken">✓ Afgerond <span class="undo-hint">(ongedaan maken)</span></span>` : ''}
+                                </span>
+                            </div>
+                            <div class="canva-activity-action-btn ${isDone ? 'completed' : ''}" onclick="window.toggleActivityStatusFromHub(${cursus.id}, '${les.id}', '${act.id}', event)" title="${isDone ? 'Klik om afronding van dit onderdeel ongedaan te maken' : 'Markeer als afgerond'}">
+                                <span>${isDone ? '✓' : iconSym}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="canva-lesson-accordion ${isActive ? 'active' : ''} ${isLessonDone ? 'completed-lesson' : ''}" id="accordion_les_${lIdx}">
+                        <div class="canva-lesson-header" onclick="window.toggleCanvaLesson(${lIdx})">
+                            <div class="canva-lesson-icon-box ${isLessonDone ? 'completed' : ''}">
+                                <span>${isLessonDone ? '✓' : (les.icoon || '📚')}</span>
+                            </div>
+                            <div class="canva-lesson-title-area">
+                                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
+                                    <span class="canva-lesson-tag">Les ${les.nummer || (lIdx + 1)}</span>
+                                    ${isLessonDone ? `<span class="canva-lesson-completed-badge">✓ Voltooid</span>` : (doneCount > 0 ? `<span class="canva-lesson-progress-badge">${doneCount}/${activiteiten.length} afgerond</span>` : '')}
+                                </div>
+                                <h3 class="canva-lesson-title">${escapeHtml(les.titel || '')}</h3>
+                            </div>
+                            <div class="canva-lesson-chevron">▼</div>
+                        </div>
+                        <div class="canva-lesson-body">
+                            ${les.beschrijving ? `<p class="canva-lesson-desc">${escapeHtml(les.beschrijving)}</p>` : ''}
+                            <div class="canva-activity-list">
+                                ${actHtml}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    // Rechter kolom: Certificaat, Statistieken & Key Skills
+    const sidebarEl = document.getElementById('courseHubSidebar');
+    if (sidebarEl) {
+        let totalActs = 0;
+        let completedActs = 0;
+        const allActIds = [];
+        if (cursus.lessen && Array.isArray(cursus.lessen)) {
+            cursus.lessen.forEach(l => {
+                if (l.activiteiten && Array.isArray(l.activiteiten)) {
+                    l.activiteiten.forEach(a => {
+                        totalActs++;
+                        allActIds.push(a.id);
+                        if (elearningProgress && elearningProgress[a.id]) completedActs++;
+                    });
+                }
+            });
+        }
+        const isCertEarned = totalActs > 0 && completedActs >= totalActs;
+        const perc = totalActs > 0 ? Math.round((completedActs / totalActs) * 100) : 0;
+        const lessenCount = Array.isArray(cursus.lessen) ? cursus.lessen.length : 0;
+
+        // BEREKEN LIVE AANTAL LEERKRACHTEN DIE DEZE SPECIFIEKE CURSUS HEBBEN BEHAALD
+        const voltooideCollegaEmails = new Set();
+        const liveMedewerkers = Array.isArray(window.alleMedewerkersVoortgang) ? window.alleMedewerkersVoortgang : [];
+        liveMedewerkers.forEach(mw => {
+            if (!mw || !mw.voortgang || typeof mw.voortgang !== 'object') return;
+            const mwEmail = (mw.email || mw._id || '').trim().toLowerCase();
+            if (!mwEmail) return;
+            if (allActIds.length > 0 && allActIds.every(id => mw.voortgang[id] === true)) {
+                voltooideCollegaEmails.add(mwEmail);
+            }
+        });
+        if (isCertEarned) {
+            const curEmail = (localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+            if (curEmail) voltooideCollegaEmails.add(curEmail);
+        }
+        const liveCount = voltooideCollegaEmails.size;
+        let liveTekst = 'Nog geen leerkrachten afgerond';
+        if (liveCount === 1) liveTekst = '<strong>1</strong> leerkracht afgerond';
+        else if (liveCount > 1) liveTekst = `<strong>${liveCount}</strong> leerkrachten afgerond`;
+
+        const skillsArr = Array.isArray(cursus.keySkills) && cursus.keySkills.length > 0
+            ? cursus.keySkills
+            : ['Canva Education', 'Lesontwerp', 'Didactiek', 'Samenwerken', 'Klasbeheer'];
+
+        sidebarEl.innerHTML = `
+            <!-- Certificaat Kaart -->
+            <div class="canva-cert-card">
+                <div class="canva-cert-preview ${isCertEarned ? 'earned' : ''}">
+                    <span class="canva-cert-badge">${isCertEarned ? '🏆' : '🔒'}</span>
+                    <div class="canva-cert-title">${escapeHtml(cursus.certificaatTitel || 'Certificaat')}</div>
+                    <span class="canva-cert-sub">${isCertEarned ? 'Wonderwijs Digital Academy' : (totalActs > 0 ? `Nog ${totalActs - completedActs} van ${totalActs} onderdelen te gaan` : 'Volg alle lessen om te behalen')}</span>
+                </div>
+                <button type="button" class="btn-canva-cert ${isCertEarned ? 'earned' : ''}" ${isCertEarned ? `onclick="window.openCertificaatModal(${cursus.id})"` : 'disabled style="opacity: 0.6; cursor: not-allowed; background: #f1f5f9; color: #64748b; border-color: #cbd5e1;"'}>
+                    <span>${isCertEarned ? '🎓 Certificaat Bekijken & Printen' : `🔒 Certificaat vergrendeld (${completedActs}/${totalActs})`}</span>
+                </button>
+                <div class="canva-learner-counter" id="courseHubLiveCompletedCount">
+                    <span>👥</span>
+                    <span id="courseHubLiveCompletedText">${liveTekst}</span>
+                </div>
+            </div>
+
+            <!-- Cursus Statistieken -->
+            <div class="canva-stats-card">
+                <div style="font-size: 13.5px; font-weight: 800; color: #0f172a; margin-bottom: 2px;">
+                    Cursus Details &amp; Voortgang
+                </div>
+
+                <div style="margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 6px;">
+                        <span>Voortgang</span>
+                        <span style="color: ${isCertEarned ? '#16a34a' : '#0f172a'};">${perc}% (${completedActs}/${totalActs})</span>
+                    </div>
+                    <div style="width: 100%; height: 7px; background: #f1f5f9; border-radius: 9999px; overflow: hidden;">
+                        <div style="width: ${perc}%; height: 100%; background: ${isCertEarned ? '#16a34a' : '#8CC63F'}; transition: width 0.3s ease;"></div>
+                    </div>
+                </div>
+
+                <div class="canva-stat-row">
+                    <div class="canva-stat-icon">⏱️</div>
+                    <div>
+                        <div style="font-size: 11px; color: #64748b; font-weight: 500;">Tijdsduur</div>
+                        <div>${escapeHtml(cursus.duur || '1 u 4 m')}</div>
+                    </div>
+                </div>
+
+                <div class="canva-stat-row">
+                    <div class="canva-stat-icon">⚡</div>
+                    <div>
+                        <div style="font-size: 11px; color: #64748b; font-weight: 500;">Inhoud</div>
+                        <div>${lessenCount} lessen (${totalActs} onderdelen)</div>
+                    </div>
+                </div>
+
+                <div class="canva-stat-row">
+                    <div class="canva-stat-icon">📊</div>
+                    <div>
+                        <div style="font-size: 11px; color: #64748b; font-weight: 500;">Niveau</div>
+                        <div>${escapeHtml(cursus.niveau || 'Beginner')}</div>
+                    </div>
+                </div>
+
+                <div class="canva-skills-wrapper">
+                    <h4 class="canva-skills-label">Kernvaardigheden</h4>
+                    <div class="canva-skills-pills">
+                        ${skillsArr.map(sk => `<span class="canva-skill-pill">${escapeHtml(sk)}</span>`).join('')}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+};
+
+window.sluitCourseHub = function() {
+    const overviewView = document.getElementById('elearningOverviewView');
+    const hubView = document.getElementById('elearningCourseHubView');
+    if (overviewView) overviewView.style.display = 'block';
+    if (hubView) hubView.style.display = 'none';
+    if (window.renderElearningGrid) window.renderElearningGrid();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.toggleCanvaLesson = function(lIdx) {
+    const accordion = document.getElementById(`accordion_les_${lIdx}`);
+    if (accordion) {
+        accordion.classList.toggle('active');
+    }
+};
+
+// ==============================================================
+// SANITIZER VOOR CONSISTENTE LESLETTERTYPEN (PLUS JAKARTA SANS)
+// ==============================================================
+window.saniteerLesHtml = function(html) {
+    if (!html) return '';
+    let res = String(html);
+    // Verwijder inline font-family ongeacht quotes of !important
+    res = res.replace(/font-family\s*:\s*[^;'"]+;?/gi, '');
+    res = res.replace(/font-family\s*:\s*['"][^'"]+['"];?/gi, '');
+    res = res.replace(/font\s*:\s*[^;'"]+;?/gi, '');
+    // Verwijder afwijkende inline font-sizes van geplakte Word/Canva teksten
+    res = res.replace(/font-size\s*:\s*[^;'"]+;?/gi, '');
+    // Verwijder verouderde HTML font tags
+    res = res.replace(/<font\b[^>]*>/gi, '');
+    res = res.replace(/<\/font>/gi, '');
+    // Ruim lege style attributen op
+    res = res.replace(/style\s*=\s*["']\s*;?\s*["']/gi, '');
+    return res;
+};
+
+// ==========================================
+// IN-PORTAL CANVA IMMERSIVE LESSPELER & GIDS
+// ==========================================
+window.openCanvaActivity = function(cursusId, lesId, actId) {
+    const cursus = (elearningCursussen || []).find(c => c.id == cursusId);
+    if (!cursus || !cursus.lessen) return;
+    
+    let activeLes = null;
+    let activeAct = null;
+    cursus.lessen.forEach(l => {
+        if (l.id === lesId || String(l.nummer) === String(lesId)) {
+            activeLes = l;
+            if (l.activiteiten) {
+                const found = l.activiteiten.find(a => a.id === actId);
+                if (found) activeAct = found;
+            }
+        }
+    });
+
+    if (!activeAct) return;
+
+    window._activePlayerInfo = {
+        cursusId: cursusId,
+        lesId: lesId,
+        actId: actId,
+        cursus: cursus,
+        les: activeLes,
+        act: activeAct
+    };
+
+    // Realtime activiteit registreren in cloud voor Microsoft 365 werknemer
+    const userEmail = localStorage.getItem('ww_huidige_email');
+    if (userEmail && typeof window.saveUserElearningProgressToCloud === 'function') {
+        window.saveUserElearningProgressToCloud(userEmail, elearningProgress, cursusId, lesId, actId, activeAct.titel);
+    }
+
+    const modal = document.getElementById('elearningPlayerModal');
+    if (!modal) return;
+
+    // 1. Topbar
+    const bannerTitle = document.getElementById('playerTopBannerTitle');
+    if (bannerTitle) bannerTitle.innerText = `${cursus.titel || 'Canva'} • ${activeLes.titel || ''}`;
+
+    const finishBtn = document.getElementById('btnFinishLesson');
+    const finishBtnText = document.getElementById('btnFinishLessonText');
+    const isDone = elearningProgress && elearningProgress[actId];
+    if (finishBtn) {
+        if (isDone) {
+            finishBtn.classList.add('completed');
+            if (finishBtnText) finishBtnText.innerHTML = '✓ Les afgerond';
+            finishBtn.title = 'Klik om deze les weer als nog niet afgerond te markeren';
+        } else {
+            finishBtn.classList.remove('completed');
+            if (finishBtnText) finishBtnText.innerHTML = 'Les afronden';
+            finishBtn.title = 'Markeer deze les als afgerond';
+        }
+        finishBtn.onmouseenter = () => {
+            if (finishBtn.classList.contains('completed') && finishBtnText) {
+                finishBtnText.innerHTML = '✕ Afronding herroepen';
+            }
+        };
+        finishBtn.onmouseleave = () => {
+            if (finishBtn.classList.contains('completed') && finishBtnText) {
+                finishBtnText.innerHTML = '✓ Les afgerond';
+            }
+        };
+    }
+
+    // 2. Linker kolom
+    const sbLessonNum = document.getElementById('playerSidebarLessonNum');
+    const sbLessonTitle = document.getElementById('playerSidebarLessonTitle');
+    const sbActList = document.getElementById('playerSidebarActList');
+
+    const totalLessen = cursus.lessen.length;
+    const lesNum = activeLes.nummer || 1;
+    if (sbLessonNum) sbLessonNum.innerText = `Les ${lesNum} van ${totalLessen}`;
+    if (sbLessonTitle) sbLessonTitle.innerText = activeLes.titel || '';
+
+    if (sbActList && Array.isArray(activeLes.activiteiten)) {
+        sbActList.innerHTML = activeLes.activiteiten.map((a, aIdx) => {
+            const isCurrent = a.id === actId;
+            const aDone = elearningProgress && elearningProgress[a.id];
+            return `
+                <div class="canva-reader-act-card ${isCurrent ? 'active' : ''} ${aDone ? 'completed' : ''}" onclick="window.openCanvaActivity(${cursusId}, '${activeLes.id}', '${a.id}')">
+                    <span class="canva-reader-act-num">${aDone ? '✓' : (aIdx + 1)}</span>
+                    <div class="canva-reader-act-info">
+                        <div class="canva-reader-act-name">${escapeHtml(a.titel || 'Onderdeel')}</div>
+                        <div class="canva-reader-act-type">${escapeHtml(window.vertaalTypeLabel(a.typeLabel || a.type))}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // 3. Middelste kolom (Artikel)
+    const pillEl = document.getElementById('playerGuidePill');
+    const mainTitleEl = document.getElementById('playerMainTitle');
+    const metaDurEl = document.getElementById('playerMetaDuration');
+    const metaLvlEl = document.getElementById('playerMetaLevel');
+    const subtitleEl = document.getElementById('playerSubtitle');
+    const learnCardEl = document.getElementById('playerLearnCard');
+    const learnListEl = document.getElementById('playerLearnList');
+    const bodyEl = document.getElementById('playerActivityBody');
+
+    if (pillEl) pillEl.innerText = window.vertaalTypeLabel(activeAct.typeLabel || activeAct.type);
+    if (mainTitleEl) mainTitleEl.innerText = activeAct.titel || '';
+    if (metaDurEl) metaDurEl.innerText = `⏱️ ${activeAct.duur || '4 min'}`;
+    if (metaLvlEl) metaLvlEl.innerText = `📊 ${activeAct.niveau || cursus.niveau || 'Beginner'}`;
+    
+    const introText = activeAct.ondertitel || activeLes.beschrijving || '';
+    if (subtitleEl) {
+        subtitleEl.innerText = introText;
+        subtitleEl.style.display = introText ? 'block' : 'none';
+    }
+
+    // "Wat ga je leren"
+    let learnGoals = activeAct.leerdoelen || activeAct.whatYoullLearn || [];
+    if (typeof learnGoals === 'string') {
+        learnGoals = learnGoals.split('\n').map(s => s.trim().replace(/^[-•*]\s*/, '')).filter(Boolean);
+    }
+    if (learnCardEl && learnListEl) {
+        const lTitle = learnCardEl.querySelector('.canva-learn-title');
+        if (lTitle) lTitle.innerText = 'Wat ga je leren';
+        const lToggle = document.getElementById('playerLearnToggleBtn');
+        if (lToggle) lToggle.innerHTML = 'Minder tonen ⌃';
+
+        if (Array.isArray(learnGoals) && learnGoals.length > 0) {
+            learnCardEl.style.display = 'block';
+            learnListEl.innerHTML = learnGoals.map(g => `<li>${escapeHtml(g)}</li>`).join('');
+        } else {
+            learnCardEl.style.display = 'none';
+        }
+    }
+
+    // Render body
+    if (bodyEl) {
+        if (activeAct.pdfUrl) {
+            window.renderElearningPdfViewer(activeAct.pdfUrl, bodyEl, activeAct.titel || 'Leskaart');
+        } else {
+            let contentHtml = '';
+            if (activeAct.type === 'video' && activeAct.videoUrl) {
+                let vUrl = activeAct.videoUrl.trim();
+                const match = vUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))((\w|-){11})/);
+                if (match && match[1]) {
+                    vUrl = `https://www.youtube-nocookie.com/embed/${match[1]}?rel=0&autoplay=1`;
+                }
+                contentHtml += `
+                    <div style="position: relative; width: 100%; aspect-ratio: 16/9; border-radius: 14px; overflow: hidden; margin-bottom: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.1); background: #000;">
+                        <iframe src="${vUrl}" allowfullscreen allow="autoplay" style="width: 100%; height: 100%; border: none;"></iframe>
+                    </div>
+                `;
+            }
+
+            let rawContent = activeAct.inhoudHtml || `<p>${escapeHtml(activeAct.beschrijving || 'Geen uitgebreide tekst beschikbaar.')}</p>`;
+            // Grondige lettertype & opmaak sanitatie zodat alle lessen in uniform Ubuntu staan
+            contentHtml += window.saniteerLesHtml(rawContent);
+            bodyEl.innerHTML = contentHtml;
+
+            // Maak alle afbeeldingen in de les klikbaar voor lightbox vergroting en laad eventueel geoffloade media
+            bodyEl.querySelectorAll('img').forEach(async (img) => {
+                img.style.cursor = 'zoom-in';
+                const rawSrc = img.getAttribute('src') || '';
+                const mediaId = img.getAttribute('data-media-id') || (rawSrc.startsWith('elearning-media:') ? rawSrc.replace('elearning-media:', '') : null);
+                if (mediaId) {
+                    let loadedSrc = null;
+                    if (typeof AttachmentStore !== 'undefined' && AttachmentStore.getFile) {
+                        loadedSrc = await AttachmentStore.getFile(mediaId);
+                    }
+                    if (loadedSrc) {
+                        img.src = loadedSrc;
+                    } else if (window.firestoreDb && window.firestoreGetDoc && window.firestoreDoc) {
+                        try {
+                            const snap = await window.firestoreGetDoc(window.firestoreDoc(window.firestoreDb, "elearning_media", mediaId));
+                            if (snap.exists() && snap.data() && snap.data().data) {
+                                img.src = snap.data().data;
+                                if (typeof AttachmentStore !== 'undefined' && AttachmentStore.setFile) {
+                                    AttachmentStore.setFile(mediaId, { id: mediaId, data: snap.data().data });
+                                }
+                            }
+                        } catch(e) {}
+                    }
+                }
+                if (!img.getAttribute('onclick')) {
+                    img.addEventListener('click', () => window.openImageLightbox(img.src, img.alt || 'Afbeelding'));
+                }
+            });
+        }
+    }
+
+    // Modal openen en scrollpositie resetten
+    modal.style.display = 'flex';
+    const mainArea = document.getElementById('canvaReaderMainArea');
+    if (mainArea) mainArea.scrollTop = 0;
+};
+
+window.renderElearningPdfViewer = async function(pdfUrl, containerEl, title) {
+    if (!containerEl || !pdfUrl) return;
+    const renderId = Date.now() + '_' + Math.random();
+    window._activeElearningPdfRenderId = renderId;
+
+    if (pdfUrl.includes('Knippen kopiëren plakken')) { pdfUrl = pdfUrl.replace('Knippen kopiëren plakken', 'Knippen kopie\u0308ren plakken'); }
+    if (pdfUrl.startsWith('E-Learning/Microsoft-leerlijn/')) {
+        pdfUrl = pdfUrl.replace('E-Learning/Microsoft-leerlijn/', 'Microsoft leerlijn/');
+    }
+    const encodedUrl = encodeURI(pdfUrl);
+
+    containerEl.innerHTML = `
+        <div id="elearningPdfStatus" style="font-size: 13px; color: #64748b; padding: 12px 0; text-align: center;">Leskaart wordt geladen... ⏳</div>
+        <div id="elearningPdfPages" style="display: flex; flex-direction: column; align-items: center; gap: 18px;"></div>
+    `;
+
+    const pagesWrap = document.getElementById('elearningPdfPages');
+    const statusEl = document.getElementById('elearningPdfStatus');
+
+    if (window.pdfjsLib) {
+        try {
+            if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+            const loadingTask = window.pdfjsLib.getDocument({
+                url: encodedUrl,
+                cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+                cMapPacked: true
+            });
+            const pdfDoc = await loadingTask.promise;
+            if (window._activeElearningPdfRenderId !== renderId) return;
+
+            const numPages = pdfDoc.numPages || 1;
+            if (statusEl) statusEl.style.display = 'none';
+
+            const targetWidth = Math.min((containerEl.clientWidth || 780) - 8, 860);
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            for (let p = 1; p <= numPages; p++) {
+                if (window._activeElearningPdfRenderId !== renderId) return;
+                const page = await pdfDoc.getPage(p);
+                const baseViewport = page.getViewport({ scale: 1 });
+                const scale = targetWidth / baseViewport.width;
+                const viewport = page.getViewport({ scale: scale * dpr });
+
+                const pageCard = document.createElement('div');
+                pageCard.style.cssText = 'width: 100%; max-width: 860px; background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);';
+
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                canvas.style.cssText = 'width: 100%; height: auto; display: block;';
+                pageCard.appendChild(canvas);
+                pagesWrap.appendChild(pageCard);
+
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            }
+            return;
+        } catch (err) {
+            console.warn('PDF.js fout bij laden leskaart:', err);
+            if (window._activeElearningPdfRenderId !== renderId) return;
+            if (statusEl) statusEl.innerText = 'Bestand nog niet beschikbaar op server';
+            if (pagesWrap) {
+                pagesWrap.innerHTML = `
+                    <div style="width: 100%; max-width: 720px; background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 14px; padding: 24px; text-align: left; color: #78350f;">
+                        <div style="font-size: 16px; font-weight: 700; margin-bottom: 8px;">📄 Deze PDF-leskaart staat nog niet op GitHub / Vercel</div>
+                        <p style="margin: 0 0 10px 0; font-size: 14px; line-height: 1.5;">De browser kon het bestand <code>${escapeHtml(pdfUrl)}</code> niet vinden (404).</p>
+                        <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #92400e;">Tip: Upload de map <strong>E-Learning/Microsoft-leerlijn/</strong> (78 PDF's) via <strong>git push</strong> in Terminal of GitHub Desktop (via de GitHub-website geldt een limiet van 25 MB per upload).</p>
+                    </div>
+                `;
+            }
+            return;
+        }
+    }
+
+    // Fallback naar directe browser iframe als PDF.js niet beschikbaar is
+    if (window._activeElearningPdfRenderId !== renderId) return;
+    if (statusEl) statusEl.innerText = 'PDF-weergave';
+    if (pagesWrap) {
+        pagesWrap.innerHTML = `
+            <iframe src="${escapeHtml(encodedUrl)}#toolbar=1&navpanes=0&view=FitH" style="width: 100%; height: 78vh; min-height: 560px; border: 1.5px solid #e2e8f0; border-radius: 14px; background: #ffffff;"></iframe>
+        `;
+    }
+};
+
+window.toggleLearnCard = function() {
+    const list = document.getElementById('playerLearnList');
+    const btn = document.getElementById('playerLearnToggleBtn');
+    if (!list || !btn) return;
+    if (list.style.display === 'none') {
+        list.style.display = 'block';
+        btn.innerHTML = 'Minder tonen ⌃';
+    } else {
+        list.style.display = 'none';
+        btn.innerHTML = 'Meer tonen ⌄';
+    }
+};
+
+window.openImageLightbox = function(src, caption = '') {
+    const modal = document.getElementById('imageLightboxModal');
+    const img = document.getElementById('lightboxImage');
+    const cap = document.getElementById('lightboxCaption');
+    if (img) img.src = src;
+    if (cap) cap.innerText = caption || '';
+    if (modal) modal.style.display = 'flex';
+};
+
+window.closeImageLightbox = function(event) {
+    if (event && event.target && event.target.tagName === 'IMG') return;
+    const modal = document.getElementById('imageLightboxModal');
+    if (modal) modal.style.display = 'none';
+};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const lb = document.getElementById('imageLightboxModal');
+        if (lb && lb.style.display !== 'none') {
+            lb.style.display = 'none';
+        }
+    }
+});
+
+window.toggleCanvaReaderSidebar = function() {
+    const overlay = document.getElementById('elearningPlayerModal');
+    if (overlay) {
+        overlay.classList.toggle('sidebar-collapsed');
+    }
+    const sb = document.getElementById('canvaReaderSidebarLeft');
+    if (sb && window.innerWidth <= 992) {
+        sb.classList.toggle('mobile-open');
+    }
+};
+// Alias voor backward compatibility
+window.toggleCanvaReaderMobileMenu = window.toggleCanvaReaderSidebar;
+
+window.sluitActivityPlayer = function() {
+    const modal = document.getElementById('elearningPlayerModal');
+    if (modal) {
+        const ifr = modal.querySelector('iframe');
+        if (ifr) ifr.src = '';
+        modal.style.display = 'none';
+        modal.classList.remove('sidebar-collapsed');
+    }
+    const lb = document.getElementById('imageLightboxModal');
+    if (lb) lb.style.display = 'none';
+};
+
+window.toggleCompleteCurrentActivity = async function() {
+    if (!window._activePlayerInfo || !window._activePlayerInfo.actId) return;
+    const actId = window._activePlayerInfo.actId;
+    const cursusId = window._activePlayerInfo.cursusId;
+    const lesId = window._activePlayerInfo.lesId;
+    const actTitle = (window._activePlayerInfo.act && window._activePlayerInfo.act.titel) ? window._activePlayerInfo.act.titel : '';
+    
+    if (!elearningProgress) elearningProgress = {};
+    const currentlyDone = !!elearningProgress[actId];
+
+    const finishBtn = document.getElementById('btnFinishLesson');
+    const finishBtnText = document.getElementById('btnFinishLessonText');
+    const sbCard = document.querySelector(`.canva-reader-act-card.active`);
+
+    if (currentlyDone) {
+        // AFRONDING ONGEDIKT MAKEN (UITZETTEN)
+        delete elearningProgress[actId];
+        slaGebruikerElearningProgressOp(elearningProgress);
+
+        if (finishBtn) {
+            finishBtn.classList.remove('completed');
+            if (finishBtnText) finishBtnText.innerHTML = 'Les afronden';
+            finishBtn.title = 'Markeer deze les als afgerond';
+        }
+
+        if (sbCard) {
+            sbCard.classList.remove('completed');
+            const numEl = sbCard.querySelector('.canva-reader-act-num');
+            if (numEl) {
+                const parent = sbCard.parentNode;
+                const idx = parent ? (Array.from(parent.children).indexOf(sbCard) + 1) : 1;
+                numEl.innerText = idx;
+            }
+        }
+
+        if (window._huidigeCursus && typeof window.openCourseView === 'function') {
+            window.openCourseView(window._huidigeCursus.id);
+        }
+        if (typeof window.renderElearningGrid === 'function') {
+            window.renderElearningGrid();
+        }
+
+        const email = localStorage.getItem('ww_huidige_email');
+        if (typeof window.saveUserElearningProgressToCloud === 'function') {
+            try {
+                await window.saveUserElearningProgressToCloud(email, elearningProgress, cursusId, lesId, actId, actTitle);
+            } catch(e) {
+                console.warn("Fout bij synchroniseren voortgang:", e);
+            }
+        }
+
+        window.toonToastFeedback('↩️ Afronding van deze les is ongedaan gemaakt.');
+    } else {
+        // LES AFRONDEN (AANZETTEN)
+        elearningProgress[actId] = true;
+        slaGebruikerElearningProgressOp(elearningProgress);
+
+        if (finishBtn) {
+            finishBtn.classList.add('completed');
+            if (finishBtnText) finishBtnText.innerHTML = '✓ Afgerond';
+            finishBtn.title = 'Klik om afronding van deze les ongedaan te maken';
+        }
+
+        if (sbCard) {
+            sbCard.classList.add('completed');
+            const numEl = sbCard.querySelector('.canva-reader-act-num');
+            if (numEl) numEl.innerText = '✓';
+        }
+
+        if (window._huidigeCursus && typeof window.openCourseView === 'function') {
+            window.openCourseView(window._huidigeCursus.id);
+        }
+        if (typeof window.renderElearningGrid === 'function') {
+            window.renderElearningGrid();
+        }
+
+        // Toon feestelijke pop-up
+        window.openLesAfgerondModal();
+
+        const email = localStorage.getItem('ww_huidige_email');
+        if (typeof window.saveUserElearningProgressToCloud === 'function') {
+            try {
+                await window.saveUserElearningProgressToCloud(email, elearningProgress, cursusId, lesId, actId, actTitle);
+            } catch(e) {
+                console.warn("Fout bij opslaan e-learning voortgang in cloud:", e);
+            }
+        }
+    }
+};
+
+window.toggleActivityStatusFromHub = async function(cursusId, lesId, actId, evt) {
+    if (evt) evt.stopPropagation();
+    if (!elearningProgress) elearningProgress = {};
+
+    const wasDone = !!elearningProgress[actId];
+    if (wasDone) {
+        delete elearningProgress[actId];
+        window.toonToastFeedback('↩️ Lesonderdeel weer gemarkeerd als nog niet afgerond.');
+    } else {
+        elearningProgress[actId] = true;
+        window.toonToastFeedback('✅ Lesonderdeel gemarkeerd als afgerond!');
+    }
+
+    slaGebruikerElearningProgressOp(elearningProgress);
+    if (typeof window.openCourseView === 'function') {
+        window.openCourseView(cursusId);
+    }
+    if (typeof window.renderElearningGrid === 'function') {
+        window.renderElearningGrid();
+    }
+
+    const email = localStorage.getItem('ww_huidige_email');
+    if (typeof window.saveUserElearningProgressToCloud === 'function') {
+        try {
+            await window.saveUserElearningProgressToCloud(email, elearningProgress, cursusId, lesId, actId);
+        } catch(e) {}
+    }
+};
+
+window.updateLiveCourseHubCounter = function() {
+    const counterText = document.getElementById('courseHubLiveCompletedText');
+    if (!counterText || !window._huidigeCursus) return;
+    const cursus = window._huidigeCursus;
+    const allActIds = [];
+    if (cursus.lessen && Array.isArray(cursus.lessen)) {
+        cursus.lessen.forEach(l => {
+            if (l.activiteiten && Array.isArray(l.activiteiten)) {
+                l.activiteiten.forEach(a => allActIds.push(a.id));
+            }
+        });
+    }
+    const voltooideCollegaEmails = new Set();
+    const liveMedewerkers = Array.isArray(window.alleMedewerkersVoortgang) ? window.alleMedewerkersVoortgang : [];
+    liveMedewerkers.forEach(mw => {
+        if (!mw || !mw.voortgang || typeof mw.voortgang !== 'object') return;
+        const mwEmail = (mw.email || mw._id || '').trim().toLowerCase();
+        if (!mwEmail) return;
+        if (allActIds.length > 0 && allActIds.every(id => mw.voortgang[id] === true)) {
+            voltooideCollegaEmails.add(mwEmail);
+        }
+    });
+
+    let totalActs = allActIds.length;
+    let completedActs = 0;
+    allActIds.forEach(id => {
+        if (elearningProgress && elearningProgress[id]) completedActs++;
+    });
+    const isCertEarned = totalActs > 0 && completedActs >= totalActs;
+    if (isCertEarned) {
+        const curEmail = (localStorage.getItem('ww_huidige_email') || '').trim().toLowerCase();
+        if (curEmail) voltooideCollegaEmails.add(curEmail);
+    }
+
+    const liveCount = voltooideCollegaEmails.size;
+    let liveTekst = 'Nog geen leerkrachten afgerond';
+    if (liveCount === 1) liveTekst = '<strong>1</strong> leerkracht afgerond';
+    else if (liveCount > 1) liveTekst = `<strong>${liveCount}</strong> leerkrachten afgerond`;
+    counterText.innerHTML = liveTekst;
+};
+
+window.toonToastFeedback = function(message) {
+    let toast = document.getElementById('wwFeedbackToast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'wwFeedbackToast';
+        toast.style.cssText = `
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #0f172a;
+            color: #ffffff;
+            padding: 12px 24px;
+            border-radius: 9999px;
+            font-size: 13.5px;
+            font-weight: 700;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            z-index: 999999;
+            opacity: 0;
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        `;
+        document.body.appendChild(toast);
+    }
+    toast.innerHTML = message;
+    toast.style.opacity = '1';
+    toast.style.transform = 'translateX(-50%) translateY(0)';
+    clearTimeout(window._toastTimeout);
+    window._toastTimeout = setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(-50%) translateY(20px)';
+    }, 2800);
+};
+
+window.renderAdminMedewerkersVoortgang = function() {
+    const tbody = document.getElementById('adminMedewerkersVoortgangBody');
+    if (!tbody) return;
+
+    const list = Array.isArray(window.alleMedewerkersVoortgang) ? window.alleMedewerkersVoortgang : [];
+    if (list.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6" style="text-align: center; color: #64748b; padding: 32px 16px;">
+                    <div style="font-size: 26px; margin-bottom: 6px;">🎓</div>
+                    <strong style="color: #0f172a; font-size: 14px;">Nog geen medewerkersactiviteit in de cloud</strong>
+                    <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #94a3b8;">Zodra een collega inlogt met zijn of haar Microsoft account en een e-learning les bekijkt of afrondt, verschijnt de voortgang hier realtime.</p>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    // Sorteer op meest recente activiteit bovenaan
+    const gesorteerd = [...list].sort((a, b) => {
+        const tA = (a.laatsteActiviteit && a.laatsteActiviteit.tijdstip) || a.laatsteUpdate || '';
+        const tB = (b.laatsteActiviteit && b.laatsteActiviteit.tijdstip) || b.laatsteUpdate || '';
+        return tB.localeCompare(tA);
+    });
+
+    tbody.innerHTML = gesorteerd.map(item => {
+        const email = item.email || item._id || 'Onbekend';
+        const naam = item.naam || email.split('@')[0].replace(/[._]/g, ' ') || 'Leerkracht';
+        const school = item.school || 'Wonderwijs';
+        
+        const voortgangObj = item.voortgang || {};
+        const completedKeys = Object.keys(voortgangObj).filter(k => voortgangObj[k] === true);
+        const count = completedKeys.length;
+
+        // Bereken percentage o.b.v. standaard Canva cursus (7 activiteiten) of totaal
+        const totalEstimated = 7;
+        const perc = Math.min(100, Math.round((count / totalEstimated) * 100));
+
+        let tijdFormatted = 'Recent';
+        if (item.laatsteActiviteit && item.laatsteActiviteit.tijdstip) {
+            try {
+                const d = new Date(item.laatsteActiviteit.tijdstip);
+                tijdFormatted = d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+            } catch(e) {}
+        } else if (item.laatsteUpdate) {
+            try {
+                const d = new Date(item.laatsteUpdate);
+                tijdFormatted = d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+            } catch(e) {}
+        }
+
+        const actTitel = (item.laatsteActiviteit && item.laatsteActiviteit.titel)
+            ? item.laatsteActiviteit.titel
+            : (count > 0 ? `${count} onderdeel/onderdelen afgerond` : 'Gestart');
+
+        let statusBadge = '';
+        if (perc >= 100) {
+            statusBadge = `<span style="background: rgba(140, 198, 63, 0.18); color: #3f6212; border: 1px solid rgba(140, 198, 63, 0.35); font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;">🏆 Gecertificeerd</span>`;
+        } else if (count > 0) {
+            statusBadge = `<span style="background: rgba(56, 189, 248, 0.15); color: #0284c7; border: 1px solid rgba(56, 189, 248, 0.3); font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;">⏳ Actief bezig (${perc}%)</span>`;
+        } else {
+            statusBadge = `<span style="background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 9999px;">Gestart</span>`;
+        }
+
+        return `
+            <tr>
+                <td>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div style="width: 34px; height: 34px; border-radius: 50%; background: #e0f2fe; color: #0284c7; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 13px;">
+                            ${escapeHtml(naam.charAt(0).toUpperCase())}
+                        </div>
+                        <div>
+                            <div style="font-weight: 700; color: #0f172a; font-size: 13.5px;">${escapeHtml(naam)}</div>
+                            <div style="font-size: 11.5px; color: #64748b;">🏫 ${escapeHtml(school)}</div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <span style="font-size: 12.5px; color: #475569; font-family: monospace;">✉️ ${escapeHtml(email)}</span>
+                </td>
+                <td>
+                    <span style="font-size: 12.5px; color: #64748b;">🕒 ${escapeHtml(tijdFormatted)}</span>
+                </td>
+                <td>
+                    <span style="font-size: 12.5px; color: #0f172a; font-weight: 600;">${escapeHtml(actTitel)}</span>
+                </td>
+                <td>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <div style="flex: 1; min-width: 70px; max-width: 110px; height: 8px; background: #e2e8f0; border-radius: 9999px; overflow: hidden;">
+                            <div style="width: ${perc}%; height: 100%; background: #8CC63F; border-radius: 9999px; transition: width 0.3s;"></div>
+                        </div>
+                        <span style="font-size: 12px; font-weight: 700; color: #334155;">${count} les(sen)</span>
+                    </div>
+                </td>
+                <td style="text-align: right;">
+                    ${statusBadge}
+                </td>
+            </tr>
+        `;
+    }).join('');
+};
+
+window.openLesAfgerondModal = function() {
+    const modal = document.getElementById('lesAfgerondModal');
+    if (modal) modal.style.display = 'flex';
+};
+
+window.sluitLesAfgerondModal = function(event) {
+    if (event && event.target && !event.target.classList.contains('celebration-modal-overlay')) return;
+    const modal = document.getElementById('lesAfgerondModal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.beginVolgendeLes = function() {
+    const modal = document.getElementById('lesAfgerondModal');
+    if (modal) modal.style.display = 'none';
+    window.playerNavigeer(1);
+};
+
+window.terugNaarCursus = function() {
+    const modal = document.getElementById('lesAfgerondModal');
+    if (modal) modal.style.display = 'none';
+    window.sluitActivityPlayer();
+};
+
+window.playerNavigeer = function(delta) {
+    if (!window._activePlayerInfo || !window._huidigeCursus) return;
+    const cursus = window._huidigeCursus;
+    
+    const allActivities = [];
+    if (cursus.lessen && Array.isArray(cursus.lessen)) {
+        cursus.lessen.forEach(l => {
+            if (l.activiteiten && Array.isArray(l.activiteiten)) {
+                l.activiteiten.forEach(a => {
+                    allActivities.push({ lesId: l.id, actId: a.id });
+                });
+            }
+        });
+    }
+
+    const currentIdx = allActivities.findIndex(x => x.actId === window._activePlayerInfo.actId);
+    if (currentIdx === -1) return;
+
+    const nextIdx = currentIdx + delta;
+    if (nextIdx >= 0 && nextIdx < allActivities.length) {
+        const nextItem = allActivities[nextIdx];
+        window.openCanvaActivity(cursus.id, nextItem.lesId, nextItem.actId);
+    } else {
+        window.sluitActivityPlayer();
+    }
+};
+
+window.openCertificaatModal = function(cursusId) {
+    const cursus = (elearningCursussen || []).find(c => c.id == cursusId);
+    if (!cursus) return;
+
+    // Controleer streng of alle lessen/onderdelen daadwerkelijk zijn afgerond
+    const lessen = Array.isArray(cursus.lessen) ? cursus.lessen : [];
+    const allActIds = [];
+    lessen.forEach(l => (l.activiteiten || []).forEach(a => { if (a && a.id) allActIds.push(a.id); }));
+    const totalActs = allActIds.length;
+    const completedActs = allActIds.filter(id => elearningProgress && elearningProgress[id] === true).length;
+
+    if (totalActs === 0 || completedActs < totalActs) {
+        alert(`🔒 Je kunt het certificaat pas downloaden of printen nadat je alle onderdelen van deze cursus hebt afgerond (${completedActs}/${totalActs} voltooid).`);
+        return;
+    }
+
+    const modal = document.getElementById('elearningCertificaatModal');
+    const titelEl = document.getElementById('certificaatCursusTitel');
+    const naamEl = document.getElementById('certificaatNaamLeerkracht');
+    const schoolEl = document.getElementById('certificaatSchool');
+    const datumEl = document.getElementById('certificaatDatum');
+
+    const ingelogdeNaam = localStorage.getItem('ww_huidige_leerkracht') || "Leerkracht Wonderwijs";
+    const ingelogdeSchool = localStorage.getItem('ww_standaard_school') || "Stichting Wonderwijs";
+
+    if (titelEl) titelEl.innerText = cursus.certificaatTitel || cursus.titel || "Certificaat";
+    if (naamEl) naamEl.innerText = ingelogdeNaam;
+    if (schoolEl) schoolEl.innerText = ingelogdeSchool;
+    if (datumEl) datumEl.innerText = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    if (modal) modal.style.display = 'flex';
+};
+
+// ==========================================
+// ADMIN LESSON BUILDER IN BEHEERDERS MODAL
+// ==========================================
+window.adminHuidigeLessen = [];
+
+window.renderAdminLessonBuilder = function() {
+    const container = document.getElementById('adminLessonBuilderContainer');
+    if (!container) return;
+
+    if (!window.adminHuidigeLessen || window.adminHuidigeLessen.length === 0) {
+        container.innerHTML = `
+            <div style="text-align: center; padding: 24px; color: #64748b; font-size: 13px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 12px;">
+                Nog geen lessen toegevoegd. Klik op <strong>'➕ Les toevoegen'</strong> om te beginnen.
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = window.adminHuidigeLessen.map((les, lIdx) => {
+        const actList = Array.isArray(les.activiteiten) ? les.activiteiten : [];
+
+        const actHtml = actList.map((act, aIdx) => {
+            const rawGoals = Array.isArray(act.leerdoelen) ? act.leerdoelen.join(', ') : (act.leerdoelen || '');
+            const typeLabelClean = window.vertaalTypeLabel ? window.vertaalTypeLabel(act.typeLabel || act.type) : (act.typeLabel || 'Gids');
+
+            return `
+            <div class="admin-activity-item">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <strong style="font-size: 12.5px; color: #0f172a;">Onderdeel ${aIdx + 1} (${escapeHtml(typeLabelClean)})</strong>
+                    <button type="button" onclick="window.adminVerwijderActiviteit(${lIdx}, ${aIdx})" style="color: #dc2626; border: none; background: transparent; cursor: pointer; font-size: 11.5px; font-weight: 700;">✕ Verwijder onderdeel</button>
+                </div>
+                <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                    <input type="text" value="${escapeHtml(act.titel || '')}" placeholder="Titel van onderdeel" oninput="window.adminUpdateActiviteit(${lIdx}, ${aIdx}, 'titel', this.value)" style="padding: 7px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 700;">
+                    <select onchange="window.adminUpdateActiviteit(${lIdx}, ${aIdx}, 'type', this.value)" style="padding: 7px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; background: white; font-weight: 600;">
+                        <option value="guide" ${act.type === 'guide' ? 'selected' : ''}>Gids / Handleiding (📋)</option>
+                        <option value="video" ${act.type === 'video' ? 'selected' : ''}>Video (▶)</option>
+                        <option value="cheatsheet" ${act.type === 'cheatsheet' ? 'selected' : ''}>Spiekbrief (📖)</option>
+                        <option value="opdracht" ${act.type === 'opdracht' ? 'selected' : ''}>Opdracht (✏️)</option>
+                    </select>
+                    <input type="text" value="${escapeHtml(act.duur || '4 min')}" placeholder="Duur (bijv. 4 min)" oninput="window.adminUpdateActiviteit(${lIdx}, ${aIdx}, 'duur', this.value)" style="padding: 7px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px;">
+                </div>
+
+                <div style="margin-bottom: 8px;">
+                    <input type="text" value="${escapeHtml(act.ondertitel || '')}" placeholder="Korte inleidende ondertitel van dit onderdeel..." oninput="window.adminUpdateActiviteit(${lIdx}, ${aIdx}, 'ondertitel', this.value)" style="width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; margin-bottom: 6px;">
+                    <input type="text" value="${escapeHtml(rawGoals)}" placeholder="Wat je leert / Leerdoelen (komma-gescheiden, bijv: Startpagina verkennen, Lessen aanpassen)" oninput="window.adminUpdateActiviteit(${lIdx}, ${aIdx}, 'leerdoelen', this.value.split(',').map(s=>s.trim()).filter(Boolean))" style="width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px;">
+                </div>
+
+                ${act.type === 'video' ? `
+                    <div style="margin-bottom: 8px;">
+                        <input type="text" value="${escapeHtml(act.videoUrl || '')}" placeholder="YouTube Video URL (bijv. https://www.youtube.com/watch?v=...)" oninput="window.adminUpdateActiviteit(${lIdx}, ${aIdx}, 'videoUrl', this.value)" style="width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 12px;">
+                    </div>
+                ` : ''}
+
+                <!-- VISUELE TAAKBALK (GEEN COMPUTERCALLS OF TAGS NODIG!) -->
+                <div style="margin-top: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                        <span style="font-size: 11.5px; font-weight: 700; color: #475569;">Lesinhoud &amp; Tekst (Visuele editor):</span>
+                        <button type="button" id="btnToggleCode_${lIdx}_${aIdx}" onclick="window.toggleCodeView(${lIdx}, ${aIdx})" style="background: none; border: none; font-size: 11px; color: #64748b; cursor: pointer; text-decoration: underline;">&lt;/&gt; Code bekijken</button>
+                    </div>
+
+                    <div class="visual-toolbar">
+                        <button type="button" class="visual-toolbar-btn btn-accent" onclick="window.adminVoegVisueleAfbeeldingToe(${lIdx}, ${aIdx})" title="Afbeelding invoegen of direct uploaden vanaf je computer">
+                            <span>🖼️</span> Afbeelding toevoegen
+                        </button>
+                        <button type="button" class="visual-toolbar-btn" onclick="window.adminVoegVisueleKopToe(${lIdx}, ${aIdx})" title="Tussentitel / Kop toevoegen (verschijnt automatisch in 'Op deze pagina')">
+                            <span>🔤</span> Tussentitel
+                        </button>
+                        <button type="button" class="visual-toolbar-btn" onclick="window.adminVoegVisueleTipToe(${lIdx}, ${aIdx})" title="Opvallend groen/geel Wonderwijs tip-kader">
+                            <span>💡</span> Tip-kader
+                        </button>
+                        <button type="button" class="visual-toolbar-btn" onclick="window.execVisualCmd(${lIdx}, ${aIdx}, 'insertUnorderedList')" title="Opsomming / Puntenlijst">
+                            <span>•</span> Opsomming
+                        </button>
+                        <button type="button" class="visual-toolbar-btn" onclick="window.execVisualCmd(${lIdx}, ${aIdx}, 'bold')" title="Vetgedrukt (B)">
+                            <strong>B</strong>
+                        </button>
+                        <button type="button" class="visual-toolbar-btn" onclick="window.execVisualCmd(${lIdx}, ${aIdx}, 'italic')" title="Schuingedrukt (I)">
+                            <em>I</em>
+                        </button>
+                        <button type="button" class="visual-toolbar-btn" onclick="window.adminVoegVisueleLinkToe(${lIdx}, ${aIdx})" title="Link / URL invoegen">
+                            <span>🔗</span> Link
+                        </button>
+                    </div>
+
+                    <!-- HET VISUELE TEKSTVELD WAARIN ALLES METEEN ZICHTBAAR IS ALS IN WORD / CANVA (AUTOMATISCH SCHOON PLUS JAKARTA SANS) -->
+                    <div id="visualEditor_${lIdx}_${aIdx}" class="visual-lesson-editor" contenteditable="true" onpaste="window.handleVisualEditorPaste(event, ${lIdx}, ${aIdx})" oninput="window.syncVisualEditor(${lIdx}, ${aIdx})" onblur="window.syncVisualEditor(${lIdx}, ${aIdx})">${act.inhoudHtml || '<p>Typ hier je lesinstructie voor de leerkracht...</p>'}</div>
+
+                    <!-- Optionele broncode textarea -->
+                    <textarea id="adminActInhoud_${lIdx}_${aIdx}" rows="6" oninput="window.syncFromRawTextarea(${lIdx}, ${aIdx})" style="display: none; width: 100%; box-sizing: border-box; padding: 10px; border-radius: 0 0 8px 8px; border: 1.5px solid #cbd5e1; font-size: 12px; font-family: monospace; line-height: 1.5;">${escapeHtml(act.inhoudHtml || '')}</textarea>
+                </div>
+            </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="admin-lesson-item">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <span style="font-size: 13.5px; font-weight: 800; color: #0f172a;">Les ${lIdx + 1}</span>
+                    <button type="button" onclick="window.adminVerwijderLes(${lIdx})" style="color: #dc2626; border: none; background: transparent; cursor: pointer; font-size: 12px; font-weight: 700;">🗑️ Les verwijderen</button>
+                </div>
+                <div style="display: grid; grid-template-columns: 50px 1fr; gap: 8px; margin-bottom: 8px;">
+                    <input type="text" value="${escapeHtml(les.icoon || '👋')}" placeholder="Emoji" oninput="window.adminUpdateLes(${lIdx}, 'icoon', this.value)" style="text-align: center; font-size: 18px; padding: 6px; border-radius: 6px; border: 1px solid #cbd5e1;">
+                    <input type="text" value="${escapeHtml(les.titel || '')}" placeholder="Lestitel (bijv. Welkom bij de basisbenodigdheden)" oninput="window.adminUpdateLes(${lIdx}, 'titel', this.value)" style="padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; font-weight: 700;">
+                </div>
+                <textarea rows="2" placeholder="Korte inleidende beschrijving van deze les..." oninput="window.adminUpdateLes(${lIdx}, 'beschrijving', this.value)" style="width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; margin-bottom: 10px;">${escapeHtml(les.beschrijving || '')}</textarea>
+
+                <div style="background: #f1f5f9; padding: 12px; border-radius: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 12px; font-weight: 700; color: #334155;">Onderdelen / Activiteiten in deze les:</span>
+                        <button type="button" onclick="window.adminVoegActiviteitToe(${lIdx})" style="padding: 5px 10px; font-size: 11.5px; background: #0f172a; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700;">➕ Onderdeel toevoegen</button>
+                    </div>
+                    ${actHtml || '<div style="font-size: 11.5px; color: #888; text-align: center; padding: 10px; background: white; border-radius: 8px; border: 1px dashed #cbd5e1;">Nog geen onderdelen. Klik op <strong>+ Onderdeel toevoegen</strong>.</div>'}
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+window.execVisualCmd = function(lIdx, aIdx, cmd, val = null) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    if (!editor) return;
+    editor.focus();
+    document.execCommand(cmd, false, val);
+    window.syncVisualEditor(lIdx, aIdx);
+};
+
+window.adminVoegVisueleKopToe = function(lIdx, aIdx) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    if (!editor) return;
+    editor.focus();
+    const sel = window.getSelection();
+    let text = sel ? sel.toString().trim() : '';
+    if (!text) text = prompt("Voer de titel van de stap of het kopje in:", "Nieuwe stap") || '';
+    if (!text) return;
+
+    document.execCommand('insertHTML', false, `<h3>${escapeHtml(text)}</h3><p>Typ hier je toelichting bij deze stap...</p>`);
+    window.syncVisualEditor(lIdx, aIdx);
+};
+
+window.adminVoegVisueleTipToe = function(lIdx, aIdx) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    if (!editor) return;
+    editor.focus();
+    const tip = prompt("Voer de tip in voor leerkrachten:", "Wonderwijs Tip: ...") || '';
+    if (!tip) return;
+
+    document.execCommand('insertHTML', false, `<div class="lesson-callout"><strong>💡 Wonderwijs Tip:</strong> ${escapeHtml(tip)}</div><p><br></p>`);
+    window.syncVisualEditor(lIdx, aIdx);
+};
+
+window.adminVoegVisueleLinkToe = function(lIdx, aIdx) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    if (!editor) return;
+    editor.focus();
+    const url = prompt("Voer de weblink / URL in (bijv. https://www.canva.com):", "https://") || '';
+    if (!url || url === "https://") return;
+    const sel = window.getSelection();
+    const text = (sel && sel.toString().trim()) ? sel.toString().trim() : url;
+    document.execCommand('insertHTML', false, `<a href="${encodeURI(url)}" target="_blank" rel="noopener noreferrer" style="color: #7c3aed; text-decoration: underline; font-weight: 600;">${escapeHtml(text)}</a>`);
+    window.syncVisualEditor(lIdx, aIdx);
+};
+
+window.adminVoegVisueleAfbeeldingToe = function(lIdx, aIdx) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    if (!editor) return;
+
+    const keuze = confirm("🖼️ Afbeelding toevoegen aan deze les:\n\n• Klik op 'OK' om direct een afbeelding te kiezen van je computer/tablet.\n• Klik op 'Annuleren' om een internetlink of bestandspad (zoals img/canva/canva_homepage.png) in te vullen.");
+
+    if (keuze) {
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = 'image/*';
+        fileInput.style.display = 'none';
+        document.body.appendChild(fileInput);
+
+        fileInput.onchange = async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) { fileInput.remove(); return; }
+            try {
+                let dataUrl = await new Promise((resolve) => {
+                    const r = new FileReader();
+                    r.onload = ev => resolve(ev.target.result);
+                    r.readAsDataURL(file);
+                });
+                if (typeof window.compressImage === 'function') {
+                    dataUrl = await window.compressImage(dataUrl, 1440, 1080, 0.82);
+                }
+                const caption = prompt("Onderschrift bij deze afbeelding (optioneel):", file.name.replace(/\.[^/.]+$/, "")) || '';
+                const imgHtml = `<div class="canva-guide-img-container"><img src="${dataUrl}" alt="${escapeHtml(caption)}" loading="lazy">${caption ? `<div class="canva-guide-img-caption"><span>🖼️</span> ${escapeHtml(caption)}</div>` : ''}</div><p><br></p>`;
+                editor.focus();
+                document.execCommand('insertHTML', false, imgHtml);
+                window.syncVisualEditor(lIdx, aIdx);
+            } catch(err) {
+                alert("Fout bij uploaden afbeelding: " + err.message);
+            } finally {
+                fileInput.remove();
+            }
+        };
+        fileInput.click();
+    } else {
+        const url = prompt("Voer de afbeeldingslink of het bestandspad in (bijv. img/canva/canva_homepage.png):", "img/canva/");
+        if (!url || !url.trim()) return;
+        const caption = prompt("Onderschrift bij deze afbeelding (optioneel):", "") || '';
+        const imgHtml = `<div class="canva-guide-img-container"><img src="${url.trim()}" alt="${escapeHtml(caption)}" loading="lazy">${caption ? `<div class="canva-guide-img-caption"><span>🖼️</span> ${escapeHtml(caption)}</div>` : ''}</div><p><br></p>`;
+        editor.focus();
+        document.execCommand('insertHTML', false, imgHtml);
+        window.syncVisualEditor(lIdx, aIdx);
+    }
+};
+
+window.handleVisualEditorPaste = function(event, lIdx, aIdx) {
+    event.preventDefault();
+    const clipboardData = event.clipboardData || window.clipboardData;
+    let pastedData = clipboardData.getData('text/html') || clipboardData.getData('text/plain') || '';
+    if (pastedData) {
+        pastedData = window.saniteerLesHtml(pastedData);
+        document.execCommand('insertHTML', false, pastedData);
+        window.syncVisualEditor(lIdx, aIdx);
+    }
+};
+
+window.syncVisualEditor = function(lIdx, aIdx) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    const act = window.adminHuidigeLessen?.[lIdx]?.activiteiten?.[aIdx];
+    if (editor && act) {
+        const cleanHtml = window.saniteerLesHtml(editor.innerHTML);
+        act.inhoudHtml = cleanHtml;
+        const rawTa = document.getElementById(`adminActInhoud_${lIdx}_${aIdx}`);
+        if (rawTa) rawTa.value = cleanHtml;
+        window.slaConceptBackupOp();
+    }
+};
+
+window.syncFromRawTextarea = function(lIdx, aIdx) {
+    const rawTa = document.getElementById(`adminActInhoud_${lIdx}_${aIdx}`);
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    const act = window.adminHuidigeLessen?.[lIdx]?.activiteiten?.[aIdx];
+    if (rawTa && act) {
+        const cleanHtml = window.saniteerLesHtml(rawTa.value);
+        act.inhoudHtml = cleanHtml;
+        if (editor) editor.innerHTML = cleanHtml;
+        window.slaConceptBackupOp();
+    }
+};
+
+window.syncAllLessonsFromDOM = function() {
+    if (!window.adminHuidigeLessen || !Array.isArray(window.adminHuidigeLessen)) return;
+    
+    const lessonItems = document.querySelectorAll('.admin-lesson-item');
+    lessonItems.forEach((lItem, lIdx) => {
+        if (!window.adminHuidigeLessen[lIdx]) return;
+        const les = window.adminHuidigeLessen[lIdx];
+        
+        const icoonInput = lItem.querySelector('input[placeholder="Emoji"]');
+        if (icoonInput) les.icoon = icoonInput.value;
+        
+        const titelInput = lItem.querySelector('input[placeholder*="Lestitel"]');
+        if (titelInput) les.titel = titelInput.value;
+        
+        const descInput = lItem.querySelector('textarea[placeholder*="inleidende beschrijving"]');
+        if (descInput) les.beschrijving = descInput.value;
+        
+        const actItems = lItem.querySelectorAll('.admin-activity-item');
+        if (Array.isArray(les.activiteiten)) {
+            actItems.forEach((aItem, aIdx) => {
+                if (!les.activiteiten[aIdx]) return;
+                const act = les.activiteiten[aIdx];
+                
+                const actTitelInput = aItem.querySelector('input[placeholder*="Titel van onderdeel"]');
+                if (actTitelInput) act.titel = actTitelInput.value;
+                
+                const actSelect = aItem.querySelector('select');
+                if (actSelect) {
+                    act.type = actSelect.value;
+                    const labels = { video: 'Video', guide: 'Gids', cheatsheet: 'Spiekbrief', opdracht: 'Opdracht' };
+                    act.typeLabel = labels[act.type] || act.type;
+                }
+                
+                const actDuurInput = aItem.querySelector('input[placeholder*="Duur"]');
+                if (actDuurInput) act.duur = actDuurInput.value;
+                
+                const actOndertitelInput = aItem.querySelector('input[placeholder*="ondertitel"]');
+                if (actOndertitelInput) act.ondertitel = actOndertitelInput.value;
+                
+                const actGoalsInput = aItem.querySelector('input[placeholder*="Leerdoelen"]');
+                if (actGoalsInput) {
+                    act.leerdoelen = actGoalsInput.value.split(',').map(s => s.trim()).filter(Boolean);
+                }
+                
+                const actVideoInput = aItem.querySelector('input[placeholder*="YouTube Video URL"]');
+                if (actVideoInput) act.videoUrl = actVideoInput.value;
+                
+                const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+                const rawTa = document.getElementById(`adminActInhoud_${lIdx}_${aIdx}`);
+                if (editor && editor.style.display !== 'none') {
+                    act.inhoudHtml = window.saniteerLesHtml(editor.innerHTML);
+                    if (rawTa) rawTa.value = act.inhoudHtml;
+                } else if (rawTa) {
+                    act.inhoudHtml = window.saniteerLesHtml(rawTa.value);
+                    if (editor) editor.innerHTML = act.inhoudHtml;
+                }
+            });
+        }
+    });
+
+    window.slaConceptBackupOp();
+};
+
+window.slaConceptBackupOp = function() {
+    try {
+        const cId = getVal('editElearningId', 'concept');
+        if (window.adminHuidigeLessen && window.adminHuidigeLessen.length > 0) {
+            localStorage.setItem('ww_elearning_draft_backup', JSON.stringify({
+                courseId: cId,
+                titel: getVal('editElearningTitel', ''),
+                lessen: window.adminHuidigeLessen,
+                timestamp: Date.now()
+            }));
+        }
+    } catch(e) {}
+};
+
+window.toggleCodeView = function(lIdx, aIdx) {
+    const editor = document.getElementById(`visualEditor_${lIdx}_${aIdx}`);
+    const rawTa = document.getElementById(`adminActInhoud_${lIdx}_${aIdx}`);
+    const btn = document.getElementById(`btnToggleCode_${lIdx}_${aIdx}`);
+    if (!editor || !rawTa) return;
+
+    if (rawTa.style.display === 'none') {
+        rawTa.value = editor.innerHTML;
+        rawTa.style.display = 'block';
+        editor.style.display = 'none';
+        if (btn) btn.innerHTML = '👁️ Visuele opmaak';
+    } else {
+        editor.innerHTML = rawTa.value;
+        editor.style.display = 'block';
+        rawTa.style.display = 'none';
+        if (btn) btn.innerHTML = '&lt;/&gt; Code bekijken';
+    }
+    window.syncVisualEditor(lIdx, aIdx);
+};
+
+window.adminVoegLesToe = function() {
+    window.syncAllLessonsFromDOM();
+    const num = (window.adminHuidigeLessen ? window.adminHuidigeLessen.length : 0) + 1;
+    const icons = ['👋', '🪐', '🧩', '💡', '👾', '😊', '🎉', '🤖', '🚀', '🎨', '💻'];
+    const chosenIcon = icons[(num - 1) % icons.length];
+    
+    if (!window.adminHuidigeLessen) window.adminHuidigeLessen = [];
+    window.adminHuidigeLessen.push({
+        id: `les_${Date.now()}`,
+        nummer: num,
+        icoon: chosenIcon,
+        titel: `Nieuwe Les ${num}`,
+        beschrijving: 'Korte beschrijving van de inhoud van deze les.',
+        activiteiten: [
+            {
+                id: `act_${Date.now()}_1`,
+                titel: 'Introductie en Uitleg',
+                type: 'guide',
+                typeLabel: 'Gids',
+                duur: '5 min',
+                inhoudHtml: '<h3>Stappenplan</h3><p>Schrijf hier je eigen lesinstructie voor de leerkrachten.</p>'
+            }
+        ]
+    });
+    window.renderAdminLessonBuilder();
+};
+
+window.adminVerwijderLes = function(lIdx) {
+    window.syncAllLessonsFromDOM();
+    if (confirm("Weet je zeker dat je deze les wilt verwijderen?")) {
+        window.adminHuidigeLessen.splice(lIdx, 1);
+        window.renderAdminLessonBuilder();
+    }
+};
+
+window.adminUpdateLes = function(lIdx, field, val) {
+    if (window.adminHuidigeLessen && window.adminHuidigeLessen[lIdx]) {
+        window.adminHuidigeLessen[lIdx][field] = val;
+        window.slaConceptBackupOp();
+    }
+};
+
+window.adminVoegActiviteitToe = function(lIdx) {
+    window.syncAllLessonsFromDOM();
+    if (!window.adminHuidigeLessen || !window.adminHuidigeLessen[lIdx]) return;
+    if (!window.adminHuidigeLessen[lIdx].activiteiten) window.adminHuidigeLessen[lIdx].activiteiten = [];
+    
+    window.adminHuidigeLessen[lIdx].activiteiten.push({
+        id: `act_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+        titel: 'Nieuw Lesonderdeel',
+        type: 'guide',
+        typeLabel: 'Gids',
+        duur: '5 min',
+        inhoudHtml: '<p>Schrijf hier de inhoud van dit onderdeel.</p>'
+    });
+    window.renderAdminLessonBuilder();
+};
+
+window.adminVerwijderActiviteit = function(lIdx, aIdx) {
+    window.syncAllLessonsFromDOM();
+    if (window.adminHuidigeLessen && window.adminHuidigeLessen[lIdx] && window.adminHuidigeLessen[lIdx].activiteiten) {
+        window.adminHuidigeLessen[lIdx].activiteiten.splice(aIdx, 1);
+        window.renderAdminLessonBuilder();
+    }
+};
+
+window.adminUpdateActiviteit = function(lIdx, aIdx, field, val) {
+    if (window.adminHuidigeLessen && window.adminHuidigeLessen[lIdx] && window.adminHuidigeLessen[lIdx].activiteiten && window.adminHuidigeLessen[lIdx].activiteiten[aIdx]) {
+        window.adminHuidigeLessen[lIdx].activiteiten[aIdx][field] = val;
+        if (field === 'type') {
+            const labels = { video: 'Video', guide: 'Gids', cheatsheet: 'Spiekbrief', opdracht: 'Opdracht' };
+            window.adminHuidigeLessen[lIdx].activiteiten[aIdx].typeLabel = labels[val] || val;
+            window.renderAdminLessonBuilder();
+        } else {
+            window.slaConceptBackupOp();
+        }
+    }
+};
+
+window.openElearningModal = function(id = null) {
+    const form = document.getElementById('editElearningForm');
+    if (form) form.reset();
+    const prev = document.getElementById('elearningImagePreview');
+    if (prev) prev.innerHTML = '';
+    
+    if (id) {
+        document.getElementById('modalElearningTitle').innerText = "Cursus Bewerken";
+        const c = (elearningCursussen || []).find(item => item.id == id);
+        if (c) {
+            if (document.getElementById('editElearningId')) document.getElementById('editElearningId').value = c.id;
+            if (document.getElementById('editElearningTitel')) document.getElementById('editElearningTitel').value = c.titel || '';
+            if (document.getElementById('editElearningCategorie')) document.getElementById('editElearningCategorie').value = c.categorie || 'Creatieve Tools';
+            if (document.getElementById('editElearningNiveau')) document.getElementById('editElearningNiveau').value = c.niveau || '';
+            if (document.getElementById('editElearningDuur')) document.getElementById('editElearningDuur').value = c.duur || '';
+            if (document.getElementById('editElearningAuteur')) document.getElementById('editElearningAuteur').value = c.auteur || '';
+            if (document.getElementById('editElearningThumbnail')) document.getElementById('editElearningThumbnail').value = c.thumbnail || '';
+            if (c.thumbnail && prev) {
+                prev.innerHTML = `<img src="${c.thumbnail}" style="max-height: 80px; border-radius: 8px; border: 1.5px solid #cbd5e1; box-shadow: 0 2px 6px rgba(0,0,0,0.06);">`;
+            }
+            if (document.getElementById('editElearningVideo')) document.getElementById('editElearningVideo').value = c.videoUrl || '';
+            if (document.getElementById('editElearningOmschrijving')) document.getElementById('editElearningOmschrijving').value = c.omschrijving || '';
+            if (document.getElementById('editElearningSkills')) {
+                document.getElementById('editElearningSkills').value = Array.isArray(c.keySkills) ? c.keySkills.join(', ') : '';
+            }
+            if (document.getElementById('editElearningCertificaatTitel')) {
+                document.getElementById('editElearningCertificaatTitel').value = c.certificaatTitel || '';
+            }
+            window.adminHuidigeLessen = Array.isArray(c.lessen) ? JSON.parse(JSON.stringify(c.lessen)) : [];
+
+            // Controleer of er een recenter bewerkt concept / backup in localStorage staat
+            try {
+                const draftRaw = localStorage.getItem('ww_elearning_draft_backup');
+                if (draftRaw) {
+                    const draft = JSON.parse(draftRaw);
+                    if (draft && String(draft.courseId) === String(c.id) && Array.isArray(draft.lessen) && draft.lessen.length > 0) {
+                        const herstel = confirm("💡 Er is een recent bewerkt concept / backup van deze cursus gevonden!\n\nWil je dit bewerkte concept van je lessen herstellen?");
+                        if (herstel) {
+                            window.adminHuidigeLessen = JSON.parse(JSON.stringify(draft.lessen));
+                            if (draft.titel && document.getElementById('editElearningTitel')) {
+                                document.getElementById('editElearningTitel').value = draft.titel;
+                            }
+                        }
+                    }
+                }
+            } catch(e) {}
+        }
+        const delBtn = document.getElementById('btnDeleteElearningFromModal');
+        if (delBtn) delBtn.style.display = 'flex';
+    } else {
+        document.getElementById('modalElearningTitle').innerText = "Nieuwe Cursus Toevoegen";
+        if (document.getElementById('editElearningId')) document.getElementById('editElearningId').value = '';
+        window.adminHuidigeLessen = [];
+        try {
+            const draftRaw = localStorage.getItem('ww_elearning_draft_backup');
+            if (draftRaw) {
+                const draft = JSON.parse(draftRaw);
+                if (draft && (draft.courseId === 'nieuw' || draft.courseId === 'concept' || !draft.courseId) && Array.isArray(draft.lessen) && draft.lessen.length > 0) {
+                    const herstel = confirm("💡 Er is een onopgeslagen concept van een nieuwe lesreeks gevonden!\n\nWil je dit concept herstellen?");
+                    if (herstel) {
+                        window.adminHuidigeLessen = JSON.parse(JSON.stringify(draft.lessen));
+                        if (draft.titel && document.getElementById('editElearningTitel')) {
+                            document.getElementById('editElearningTitel').value = draft.titel;
+                        }
+                    }
+                }
+            }
+        } catch(e) {}
+        const delBtn = document.getElementById('btnDeleteElearningFromModal');
+        if (delBtn) delBtn.style.display = 'none';
+    }
+
+    window.renderAdminLessonBuilder();
+    const m = document.getElementById('editElearningModal');
+    if (m) m.style.display = 'flex';
+};
+
+window.deleteElearning = async function(id, evt) {
+    if (evt) evt.stopPropagation();
+    if (!confirm("Weet je zeker dat je deze cursus wilt verwijderen?")) return;
+    const idStr = String(id);
+    verwijderdeElearning.push(idStr);
+    localStorage.setItem('ww_verwijderde_elearning_v1', JSON.stringify(verwijderdeElearning));
+    elearningCursussen = (elearningCursussen || []).filter(c => String(c.id) !== idStr);
+    slaDataOp();
+    if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
+    if (window.renderElearningGrid) window.renderElearningGrid();
+    window.sluitAlleModals();
+    if (window.deleteElearningFromCloud) {
+        await window.deleteElearningFromCloud(idStr).catch(console.warn);
+    }
+};
+
+window.handleElearningImageUpload = async function(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const preview = document.getElementById('elearningImagePreview');
+    const input = document.getElementById('editElearningThumbnail');
+    if (preview) preview.innerHTML = '<span style="font-size:12px; color:#64748b;">Foto verwerken... ⏳</span>';
+    try {
+        let dataUrl = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = e => resolve(e.target.result);
+            r.readAsDataURL(file);
+        });
+        if (typeof window.compressImage === 'function') {
+            dataUrl = await window.compressImage(dataUrl, 500, 375, 0.65);
+        }
+        if (input) input.value = dataUrl;
+        if (preview) {
+            preview.innerHTML = `<img src="${dataUrl}" style="max-height: 80px; border-radius: 8px; border: 1.5px solid #cbd5e1; box-shadow: 0 2px 6px rgba(0,0,0,0.06);">`;
+        }
+    } catch(err) {
+        console.error("Fout bij upload cursus afbeelding:", err);
+    }
+};
+
+window.ensureDashboardLoaded = async function() {
+    const mount = document.getElementById('appMount');
+    if (!mount || document.getElementById('mainApp')) return true;
+    if (window._loadingDashboardPromise) return window._loadingDashboardPromise;
+    window._loadingDashboardPromise = (async () => {
+        try {
+            const resp = await fetch('dashboard-content.html?v=20261118H');
+            if (!resp.ok) throw new Error('Kan dashboard-content niet laden.');
+            mount.innerHTML = await resp.text();
+            if (typeof window.initPortaalNaLogin === 'function') window.initPortaalNaLogin();
+            if (typeof window.updateSidebarUserProfile === 'function') window.updateSidebarUserProfile();
+            if (typeof window.updateAdminButtonVisibility === 'function') window.updateAdminButtonVisibility();
+            if (typeof window.reproduceerVinkjes === 'function') window.reproduceerVinkjes();
+            return true;
+        } catch (err) {
+            console.error("Fout bij laden dashboard-content:", err);
+            return false;
+        }
+    })();
+    return window._loadingDashboardPromise;
+};
+
+// Start eventuele deep link routering en e-learning weergave bij het laden
+document.addEventListener('DOMContentLoaded', async () => {
+    if (document.getElementById('appMount') && localStorage.getItem('ww_huidige_email')) {
+        await window.ensureDashboardLoaded();
+    }
+    if (document.getElementById('elearningGrid') && typeof window.renderElearningGrid === 'function') {
+        window.renderElearningGrid();
+    }
+    if (document.getElementById('adminMenuConfigGrid') && typeof window.renderMenuBeheerTab === 'function') {
+        window.renderMenuBeheerTab();
+    }
+});
