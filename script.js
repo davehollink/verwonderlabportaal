@@ -4318,8 +4318,12 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
         };
         window.updateChecklistInCloud = async function(id, dataObj) {
             await withTimeout(saveDocViaRestFallback("reserveringen", id.toString(), dataObj, true), 6000);
-            if (dataObj && typeof dataObj.status === 'string') {
-                withTimeout(saveDocViaRestFallback("bezetting", id.toString(), { status: dataObj.status }, true), 5000).catch(() => {});
+            const bezPatch = {};
+            if (dataObj && typeof dataObj.status === 'string') bezPatch.status = dataObj.status;
+            if (dataObj && typeof dataObj.kist === 'string') bezPatch.kist = dataObj.kist;
+            if (dataObj && dataObj.kistId !== undefined) bezPatch.kistId = dataObj.kistId;
+            if (Object.keys(bezPatch).length > 0) {
+                withTimeout(saveDocViaRestFallback("bezetting", id.toString(), bezPatch, true), 5000).catch(() => {});
             }
         };
         window.deleteReserveringFromCloud = async function(id, docId, targetRes) {
@@ -5896,9 +5900,29 @@ async function verwerkFormulier(formId, btnElement) {
                 AttachmentStore.setFile(`img_${kistId}`, { id: `img_${kistId}`, data: imgData }).catch(() => {});
             }
 
-            const idx = leskisten.findIndex(k => String(k.id) === String(kistId)); 
+            const idx = leskisten.findIndex(k => String(k.id) === String(kistId));
+            const oudeNaam = idx > -1 ? (leskisten[idx].naam || '').trim() : '';
+            const nieuweNaam = (newData.naam || '').trim();
             if(idx > -1) leskisten[idx] = { ...leskisten[idx], ...newData }; else leskisten.push(newData); 
             leskisten.sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+
+            // Als een materiaal hernoemd is, werk dan direct alle gekoppelde reserveringen + bezetting bij
+            if (oudeNaam && nieuweNaam && oudeNaam.toLowerCase() !== nieuweNaam.toLowerCase()) {
+                const normOud = oudeNaam.toLowerCase().replace(/\s+/g, ' ').trim();
+                reserveringen.forEach(r => {
+                    if (!r) return;
+                    const matchId = r.kistId != null && String(r.kistId) === String(kistId);
+                    const matchNaam = (r.kist || '').toLowerCase().replace(/\s+/g, ' ').trim() === normOud;
+                    if (matchId || matchNaam) {
+                        r.kist = nieuweNaam;
+                        r.kistId = kistId;
+                        if (window.updateChecklistInCloud && r.id != null) {
+                            window.updateChecklistInCloud(r.id, { kist: nieuweNaam, kistId: kistId }).catch(e => console.warn("Hernoemen reservering:", e));
+                        }
+                    }
+                });
+            }
+
             slaDataOp(); 
             if(window.renderBeheerdersTabellen) window.renderBeheerdersTabellen(); 
             if(window.renderReserveringsGrid) window.renderReserveringsGrid(); 
