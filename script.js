@@ -4593,7 +4593,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261130D');
+            const resp = await fetch('admin-panel.html?v=20261207A');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
@@ -5413,6 +5413,7 @@ window.renderBeheerdersTabellen = function() {
 
     const reserveringenBody = document.getElementById('adminReservationsBody');
     if (typeof window.renderZwarteLijstTab === 'function') window.renderZwarteLijstTab();
+    if (typeof window.renderAdminBeschikbaarheidTab === 'function') window.renderAdminBeschikbaarheidTab();
     if (reserveringenBody) {
         // Vul dropdown filters dynamisch bij indien nog niet gevuld
         const filterPeriodeSelect = document.getElementById('adminFilterPeriode');
@@ -6273,6 +6274,9 @@ window.switchAdminTab = function(tabId, btnElement) {
     }
     if (tabId === 'tab-zwartelijst' && typeof window.renderZwarteLijstTab === 'function') {
         window.renderZwarteLijstTab();
+    }
+    if (tabId === 'tab-beschikbaarheid' && typeof window.renderAdminBeschikbaarheidTab === 'function') {
+        window.renderAdminBeschikbaarheidTab();
     }
 };
 
@@ -7896,6 +7900,184 @@ window.updateChecklist = async function(id, veld, waarde) {
     if (window.renderBeheerdersTabellen) window.renderBeheerdersTabellen();
     if (typeof window.renderZwarteLijstTab === 'function') window.renderZwarteLijstTab();
     if (window.updateChecklistInCloud) window.updateChecklistInCloud(id, cloudPatch);
+};
+
+window.renderAdminBeschikbaarheidTab = function() {
+    const container = document.getElementById('adminBeschikbaarheidContainer');
+    const summaryEl = document.getElementById('adminBeschikbaarheidSamenvatting');
+    const perSel = document.getElementById('adminBeschikbaarPeriodeFilter');
+    const statusSel = document.getElementById('adminBeschikbaarStatusFilter');
+    const dgSel = document.getElementById('adminBeschikbaarDoelgroepFilter');
+    const zoekEl = document.getElementById('adminBeschikbaarZoek');
+    if (!container) return;
+
+    const gesorteerdePeriodes = [...(periodes || [])].sort((a, b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0));
+    if (perSel) {
+        const huidigeVal = perSel.value;
+        const verwachteLen = gesorteerdePeriodes.length + 1;
+        if (perSel.options.length !== verwachteLen) {
+            perSel.innerHTML = `<option value="Alle">Alle periodes (${gesorteerdePeriodes.length})</option>` +
+                gesorteerdePeriodes.map(p => `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.naam)} (${escapeHtml(window.formatteerDatumNL(p.start))} t/m ${escapeHtml(window.formatteerDatumNL(p.eind))})</option>`).join('');
+            if (huidigeVal && Array.from(perSel.options).some(o => o.value === huidigeVal)) {
+                perSel.value = huidigeVal;
+            } else if (gesorteerdePeriodes.length > 0) {
+                const nu = new Date();
+                nu.setHours(0, 0, 0, 0);
+                const huidigeOfEerste = gesorteerdePeriodes.find(p => p.eind && new Date(p.eind) >= nu) || gesorteerdePeriodes[0];
+                perSel.value = String(huidigeOfEerste.id);
+            }
+        }
+    }
+
+    const gekozenPeriode = perSel ? perSel.value : 'Alle';
+    const gekozenStatus = statusSel ? statusSel.value : 'Beschikbaar';
+    const gekozenDg = dgSel ? dgSel.value : 'Alle';
+    const zoekTerm = (zoekEl ? zoekEl.value : '').toLowerCase().trim();
+
+    const actievePeriodes = gekozenPeriode === 'Alle'
+        ? gesorteerdePeriodes
+        : gesorteerdePeriodes.filter(p => String(p.id) === String(gekozenPeriode));
+
+    const gefilterdeKisten = [...(leskisten || [])]
+        .filter(k => k && k.naam)
+        .filter(k => gekozenDg === 'Alle' || (k.doelgroep || '').toLowerCase().includes(gekozenDg.toLowerCase()))
+        .filter(k => !zoekTerm || (k.naam || '').toLowerCase().includes(zoekTerm) || (k.doelgroep || '').toLowerCase().includes(zoekTerm))
+        .sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+
+    if (actievePeriodes.length === 0 || gefilterdeKisten.length === 0) {
+        if (summaryEl) summaryEl.innerHTML = '';
+        container.innerHTML = `<div style="text-align: center; padding: 30px; color: #64748b; background: #f8fafc; border-radius: 12px;">Geen periodes of materialen gevonden voor deze selectie.</div>`;
+        return;
+    }
+
+    const zoekReserveringVoor = (kist, periodeId) => (reserveringen || []).find(r =>
+        r && r.status !== 'Afgewezen' &&
+        (String(r.periodeId) === String(periodeId)) &&
+        typeof window.isZelfdeKist === 'function' && window.isZelfdeKist(r.kist, kist.naam, r.kistId, kist.id)
+    );
+
+    let totaalVrij = 0;
+    let totaalBezet = 0;
+    let totaalReparatie = 0;
+
+    const blokkenHtml = actievePeriodes.map(p => {
+        const items = gefilterdeKisten.map(k => {
+            const inReparatie = (k.status || '').toLowerCase() === 'reparatie';
+            const bezet = !inReparatie && typeof window.isKistGereserveerdInPeriode === 'function' && window.isKistGereserveerdInPeriode(k.naam, p.id, k.id);
+            const res = bezet ? zoekReserveringVoor(k, p.id) : null;
+            if (inReparatie) totaalReparatie++;
+            else if (bezet) totaalBezet++;
+            else totaalVrij++;
+            return { kist: k, inReparatie, bezet, res };
+        });
+
+        const zichtbaar = items.filter(it => {
+            if (gekozenStatus === 'Beschikbaar') return !it.inReparatie && !it.bezet;
+            if (gekozenStatus === 'Bezet') return it.inReparatie || it.bezet;
+            return true;
+        });
+
+        const vrijCount = items.filter(it => !it.inReparatie && !it.bezet).length;
+        const bezetCount = items.filter(it => it.bezet).length;
+
+        const rijenHtml = zichtbaar.length === 0
+            ? `<tr><td colspan="3" style="text-align: center; padding: 20px; color: #64748b;">Geen materialen in deze filterweergave voor deze periode.</td></tr>`
+            : zichtbaar.map(it => {
+                let badgeHtml = `<span style="background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;">✅ Beschikbaar</span>`;
+                let detailTekst = '<span style="color: #16a34a; font-size: 12.5px;">Direct te reserveren</span>';
+                if (it.inReparatie) {
+                    badgeHtml = `<span style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;">🔧 In reparatie</span>`;
+                    detailTekst = '<span style="color: #64748b; font-size: 12.5px;">Tijdelijk niet beschikbaar</span>';
+                } else if (it.bezet) {
+                    const statusBadge = it.res && it.res.status === 'Geaccepteerd' ? 'Geaccepteerd' : 'In afwachting';
+                    badgeHtml = `<span style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;">🔒 Bezet (${escapeHtml(statusBadge)})</span>`;
+                    detailTekst = it.res
+                        ? `<span style="color: #475569; font-size: 12.5px;"><strong>${escapeHtml(it.res.leerkracht || 'Collega')}</strong> &bull; ${escapeHtml(it.res.school || '-')}</span>`
+                        : '<span style="color: #64748b; font-size: 12.5px;">Gereserveerd</span>';
+                }
+                return `<tr>
+                    <td style="padding: 10px 14px;">
+                        <strong style="color: #0f172a;">${escapeHtml(it.kist.naam)}</strong><br>
+                        <span style="font-size: 11.5px; color: #64748b;">${escapeHtml(it.kist.doelgroep || 'Alle groepen')}</span>
+                    </td>
+                    <td style="padding: 10px 14px;">${badgeHtml}</td>
+                    <td style="padding: 10px 14px;">${detailTekst}</td>
+                </tr>`;
+            }).join('');
+
+        return `
+            <div style="background: #fff; border: 1.5px solid #e2e8f0; border-radius: 14px; margin-bottom: 18px; overflow: hidden;">
+                <div style="background: #f8fafc; padding: 14px 18px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <strong style="font-size: 15px; color: #0f172a;">${escapeHtml(p.naam)}</strong>
+                        <span style="font-size: 13px; color: #64748b; margin-left: 8px;">${escapeHtml(window.formatteerDatumNL(p.start))} t/m ${escapeHtml(window.formatteerDatumNL(p.eind))}</span>
+                    </div>
+                    <div style="display: flex; gap: 8px; font-size: 12.5px; font-weight: 700;">
+                        <span style="background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 999px;">✅ ${vrijCount} beschikbaar</span>
+                        <span style="background: #fee2e2; color: #991b1b; padding: 4px 10px; border-radius: 999px;">🔒 ${bezetCount} bezet</span>
+                    </div>
+                </div>
+                <div class="table-responsive-wrapper">
+                    <table class="data-table" style="margin: 0;">
+                        <thead>
+                            <tr>
+                                <th>Materiaal</th>
+                                <th>Status</th>
+                                <th>Info / Gereserveerd door</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rijenHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    if (summaryEl) {
+        summaryEl.innerHTML = `
+            <span style="background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;">✅ ${totaalVrij} keer beschikbaar</span>
+            <span style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;">🔒 ${totaalBezet} bezet</span>
+            ${totaalReparatie > 0 ? `<span style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;">🔧 ${totaalReparatie} in reparatie</span>` : ''}
+        `;
+    }
+    container.innerHTML = blokkenHtml;
+};
+
+window.kopieerAdminBeschikbaarheid = async function() {
+    const perSel = document.getElementById('adminBeschikbaarPeriodeFilter');
+    const dgSel = document.getElementById('adminBeschikbaarDoelgroepFilter');
+    const gekozenPeriode = perSel ? perSel.value : 'Alle';
+    const gekozenDg = dgSel ? dgSel.value : 'Alle';
+
+    const gesorteerdePeriodes = [...(periodes || [])].sort((a, b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0));
+    const actievePeriodes = gekozenPeriode === 'Alle'
+        ? gesorteerdePeriodes
+        : gesorteerdePeriodes.filter(p => String(p.id) === String(gekozenPeriode));
+
+    const gefilterdeKisten = [...(leskisten || [])]
+        .filter(k => k && k.naam && (k.status || '').toLowerCase() !== 'reparatie')
+        .filter(k => gekozenDg === 'Alle' || (k.doelgroep || '').toLowerCase().includes(gekozenDg.toLowerCase()))
+        .sort((a, b) => (a.naam || '').localeCompare((b.naam || ''), 'nl', { sensitivity: 'base', numeric: true }));
+
+    const lijnen = [];
+    actievePeriodes.forEach(p => {
+        const vrije = gefilterdeKisten.filter(k => !(typeof window.isKistGereserveerdInPeriode === 'function' && window.isKistGereserveerdInPeriode(k.naam, p.id, k.id)));
+        lijnen.push(`📅 ${p.naam} (${window.formatteerDatumNL(p.start)} t/m ${window.formatteerDatumNL(p.eind)}) — ${vrije.length} beschikbaar:`);
+        if (vrije.length === 0) {
+            lijnen.push('  • Geen materialen meer beschikbaar');
+        } else {
+            vrije.forEach(k => lijnen.push(`  • ${k.naam} (${k.doelgroep || 'Alle groepen'})`));
+        }
+        lijnen.push('');
+    });
+
+    const tekst = lijnen.join('\n').trim();
+    try {
+        await navigator.clipboard.writeText(tekst);
+        alert('✅ De lijst met beschikbare materialen is gekopieerd naar je klembord! Je kunt hem nu direct plakken in een mail of bericht.');
+    } catch (e) {
+        prompt('Kopieer onderstaande lijst:', tekst);
+    }
 };
 
 window.renderZwarteLijstTab = function() {

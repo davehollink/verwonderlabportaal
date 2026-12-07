@@ -1,6 +1,7 @@
         <div id="beheerdersView" style="display: none;">
             <div class="admin-tabs">
                 <button class="admin-tab-btn active" onclick="switchAdminTab('tab-reserveringen', this)">Reserveringen</button>
+                <button class="admin-tab-btn" onclick="switchAdminTab('tab-beschikbaarheid', this)">📅 Beschikbaarheid</button>
                 <button class="admin-tab-btn" onclick="switchAdminTab('tab-statistieken', this)">📊 Statistieken & Inzichten</button>
                 <button id="btnTabEmailTemplate" class="admin-tab-btn" onclick="switchAdminTab('tab-emailtemplate', this)">✉️ E-mailtemplates</button>
                 <button class="admin-tab-btn" onclick="switchAdminTab('tab-feedbackformulier', this)">📝 Feedbackformulier</button>
@@ -264,6 +265,59 @@
                             <tbody id="adminGebruikersBody"></tbody>
                         </table>
                     </div>
+                </section>
+            </div>
+
+            <div id="tab-beschikbaarheid" class="admin-tab-content" style="display: none;">
+                <section class="admin-section">
+                    <div class="admin-section-header">
+                        <div>
+                            <h2 style="margin: 0 0 5px 0;">📅 Beschikbaarheid per periode</h2>
+                            <p style="margin: 0; font-size: 13.5px; color: #64748b;">
+                                Zie in één oogopslag welke materialen per periode nog vrij zijn om uit te lenen.
+                            </p>
+                        </div>
+                        <div class="admin-header-actions" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <button type="button" class="btn-green-action" onclick="window.kopieerAdminBeschikbaarheid()" style="display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; font-size: 13px; border-radius: 8px; background: #0284c7; color: white; border: none; font-weight: 700; cursor: pointer;">
+                                <span>📋</span> Kopieer beschikbare lijst
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="admin-filter-bar" style="margin-bottom: 18px;">
+                        <div class="admin-filter-grid">
+                            <div class="admin-filter-group">
+                                <label for="adminBeschikbaarPeriodeFilter">Periode:</label>
+                                <select id="adminBeschikbaarPeriodeFilter" onchange="window.renderAdminBeschikbaarheidTab()">
+                                    <option value="Alle">Alle periodes</option>
+                                </select>
+                            </div>
+                            <div class="admin-filter-group">
+                                <label for="adminBeschikbaarStatusFilter">Weergave:</label>
+                                <select id="adminBeschikbaarStatusFilter" onchange="window.renderAdminBeschikbaarheidTab()">
+                                    <option value="Beschikbaar">Alleen beschikbare materialen</option>
+                                    <option value="Alle">Alle materialen (beschikbaar + bezet)</option>
+                                    <option value="Bezet">Alleen bezet / in reparatie</option>
+                                </select>
+                            </div>
+                            <div class="admin-filter-group">
+                                <label for="adminBeschikbaarDoelgroepFilter">Doelgroep:</label>
+                                <select id="adminBeschikbaarDoelgroepFilter" onchange="window.renderAdminBeschikbaarheidTab()">
+                                    <option value="Alle">Alle doelgroepen</option>
+                                    <option value="Onderbouw">Onderbouw</option>
+                                    <option value="Middenbouw">Middenbouw</option>
+                                    <option value="Bovenbouw">Bovenbouw</option>
+                                </select>
+                            </div>
+                            <div class="admin-filter-group admin-filter-search">
+                                <label for="adminBeschikbaarZoek">Zoeken:</label>
+                                <input type="text" id="adminBeschikbaarZoek" oninput="window.renderAdminBeschikbaarheidTab()" placeholder="Zoek op materiaalnaam...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="adminBeschikbaarheidSamenvatting" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;"></div>
+                    <div id="adminBeschikbaarheidContainer"></div>
                 </section>
             </div>
 
