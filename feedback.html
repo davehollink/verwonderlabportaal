@@ -1081,8 +1081,31 @@ window.toggleDgCard = function(cardEl) {
     }, 10);
 };
 
-// Foto uploads & previews
+// Foto uploads & previews (max 5 MB per foto, automatisch scherp gecomprimeerd voor Firestore)
 let geuploadeFotosBase64 = [];
+
+function comprimeerFeedbackFoto(dataUrl, maxBreedte = 1280, maxHoogte = 1280, kwaliteit = 0.80) {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = function() {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxBreedte || h > maxHoogte) {
+                const ratio = Math.min(maxBreedte / w, maxHoogte / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', kwaliteit));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+    });
+}
 
 window.handleFotoUpload = function(event) {
     const files = event.target.files;
@@ -1090,9 +1113,14 @@ window.handleFotoUpload = function(event) {
 
     Array.from(files).forEach(file => {
         if (!file.type.startsWith('image/')) return;
+        if (file.size > 5 * 1024 * 1024) {
+            alert(`⚠️ "${file.name}" is groter dan 5 MB. Kies een afbeelding van maximaal 5 MB.`);
+            return;
+        }
         const reader = new FileReader();
-        reader.onload = function(e) {
-            geuploadeFotosBase64.push(e.target.result);
+        reader.onload = async function(e) {
+            const gecomprimeerd = await comprimeerFeedbackFoto(e.target.result, 1280, 1280, 0.80);
+            geuploadeFotosBase64.push(gecomprimeerd);
             renderFotoPreviews();
         };
         reader.readAsDataURL(file);
@@ -1218,6 +1246,15 @@ document.getElementById('feedbackMainForm').addEventListener('submit', async fun
         }
         const db = getFirestore(app);
 
+        // Zorg dat het totale feedback-document bij meerdere grote foto's altijd onder Firestore's 1MB limiet blijft
+        const byteLengte = (obj) => new TextEncoder().encode(JSON.stringify(obj)).length;
+        if (byteLengte(feedbackData) > 850000 && Array.isArray(feedbackData.fotos) && feedbackData.fotos.length > 0) {
+            feedbackData.fotos = await Promise.all(feedbackData.fotos.map(f => comprimeerFeedbackFoto(f, 960, 960, 0.68)));
+        }
+        if (byteLengte(feedbackData) > 850000 && Array.isArray(feedbackData.fotos) && feedbackData.fotos.length > 0) {
+            feedbackData.fotos = await Promise.all(feedbackData.fotos.map(f => comprimeerFeedbackFoto(f, 720, 720, 0.55)));
+        }
+
         // Feedback document opslaan
         await setDoc(doc(db, "feedback", feedbackData.id.toString()), feedbackData);
 
@@ -1230,6 +1267,8 @@ document.getElementById('feedbackMainForm').addEventListener('submit', async fun
         }
     } catch(cloudErr) {
         console.error("Cloud feedback opslag fout:", cloudErr);
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<span>🚀</span> Feedback Versturen';
         alert("⚠️ Het opslaan naar de database is niet gelukt: " + (cloudErr.message || cloudErr));
         return;
     }
