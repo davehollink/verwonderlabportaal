@@ -4644,7 +4644,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261214B');
+            const resp = await fetch('admin-panel.html?v=20261214C');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
@@ -5505,7 +5505,12 @@ window.renderBeheerdersTabellen = function() {
                           (pObj && (pObj.id == gekozenPeriode || String(pObj.id) === String(gekozenPeriode))) ||
                           (pObj && pObj.naam && (pObj.naam === gekozenPeriode || pObj.naam.includes('Periode ' + gekozenPeriode))));
             }
-            let matchStatus = (gekozenStatus === 'Alle' || r.status === gekozenStatus);
+            let matchStatus = true;
+            if (gekozenStatus === 'Niet ingeleverd') {
+                matchStatus = (r.status === 'Geaccepteerd' && !r.ingeleverd && !r.nietOpgehaald);
+            } else if (gekozenStatus !== 'Alle') {
+                matchStatus = (r.status === gekozenStatus);
+            }
             let matchSchool = (gekozenSchool === 'Alle' || (r.school && r.school === gekozenSchool));
             let matchZoek = true;
             if (zoekTerm) {
