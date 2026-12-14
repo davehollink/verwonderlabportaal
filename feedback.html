@@ -575,58 +575,11 @@
                     <div id="extraVragenContainer"></div>
                 </div>
 
-                <!-- RECHTER KOLOM: DIGITALE GELETTERDHEID, FOTO'S & ACTIEKNOP -->
+                <!-- RECHTER KOLOM: FOTO'S & ACTIEKNOP -->
                 <div class="feedback-col">
-                    <!-- VRAAG 3: DIGITALE GELETTERDHEID (SLO DOELEN) -->
-                    <div class="section-box" id="secDgContainer">
-                        <h3 id="secDgTitel">🎯 3. Doelen Digitale Geletterdheid (DG)</h3>
-                        <p class="section-desc" id="secDgDesc">Aan welke domeinen en vaardigheden uit de leerlijn Digitale Geletterdheid is tijdens dit project gewerkt?</p>
-
-                        <div class="dg-domains-grid" id="dgDomainsContainer">
-                            <label class="dg-domain-card selected" onclick="window.toggleDgCard(this)">
-                                <input type="checkbox" name="dgDomeinen" value="Computational Thinking & Programmeren" checked>
-                                <div>
-                                    <div class="dg-title">🧠 Computational Thinking</div>
-                                    <div class="dg-desc">Algoritmes, probleemoplossend denken, logica, debuggen en robots programmeren.</div>
-                                </div>
-                            </label>
-
-                            <label class="dg-domain-card" onclick="window.toggleDgCard(this)">
-                                <input type="checkbox" name="dgDomeinen" value="ICT-basisvaardigheden">
-                                <div>
-                                    <div class="dg-title">💻 ICT-basisvaardigheden</div>
-                                    <div class="dg-desc">Hardware en sensoren bedienen, iPads/laptops, opslag en softwarefuncties verkennen.</div>
-                                </div>
-                            </label>
-
-                            <label class="dg-domain-card" onclick="window.toggleDgCard(this)">
-                                <input type="checkbox" name="dgDomeinen" value="Mediawijsheid & Maatschappij">
-                                <div>
-                                    <div class="dg-title">🌐 Mediawijsheid</div>
-                                    <div class="dg-desc">Online veiligheid, privacy, samenwerken, omgangsvormen en media-creatie (bijv. podcast/video).</div>
-                                </div>
-                            </label>
-
-                            <label class="dg-domain-card" onclick="window.toggleDgCard(this)">
-                                <input type="checkbox" name="dgDomeinen" value="Digitale Informatievaardigheden">
-                                <div>
-                                    <div class="dg-title">🔍 Informatievaardigheden</div>
-                                    <div class="dg-desc">Gericht zoeken, informatie selecteren, presenteren en de betrouwbaarheid van bronnen beoordelen.</div>
-                                </div>
-                            </label>
-                        </div>
-
-                        <div id="dgOpdrachtContainer" style="margin-top: 14px;">
-                            <label id="dgOpdrachtLabel" style="display: block; font-size: 13px; font-weight: 700; color: var(--slate-800); margin-bottom: 6px;">
-                                Specifieke lesopdracht of kerndoel (optioneel):
-                            </label>
-                            <input type="text" id="specifiekeOpdrachtInput" class="form-control-text" placeholder="Bijv. Een danswedstrijd geprogrammeerd of een stop-motion journaal over het thema 'Natuur' gemaakt">
-                        </div>
-                    </div>
-
-                    <!-- VRAAG 4: FOTO'S & MEDIA VAN HET PROJECT -->
+                    <!-- VRAAG 3: FOTO'S & MEDIA VAN HET PROJECT -->
                     <div class="section-box" id="secFotosContainer">
-                        <h3 id="secFotosTitel">📸 4. Foto's & Resultaten delen (Optioneel)</h3>
+                        <h3 id="secFotosTitel">📸 3. Foto's & Resultaten delen (Optioneel)</h3>
                         <p class="section-desc" id="secFotosDesc">
                             Deel foto's van leerlingen aan het werk, van het bouwwerk of het eindresultaat. 
                             <br><span id="secFotosAvg" style="font-size: 11.5px; color: var(--slate-500); font-style: italic;">* Let op AVG: gezichten van leerlingen uitsluitend delen conform toestemming binnen jullie school.</span>
@@ -737,21 +690,16 @@ const defaultFeedbackConfig = {
             placeholder: "Vertel in een paar zinnen hoe de lessen zijn verlopen. Wat werkte fantastisch en wat kan een volgende leerkracht helpen?"
         },
         dgDoelen: {
-            actief: true,
+            actief: false,
             titel: "🎯 3. Doelen Digitale Geletterdheid (DG)",
             toelichting: "Aan welke domeinen en vaardigheden uit de leerlijn Digitale Geletterdheid is tijdens dit project gewerkt?",
-            domeinen: [
-                { icoon: "🧠", titel: "Computational Thinking", sub: "Algoritmes, probleemoplossend denken, logica, debuggen en robots programmeren." },
-                { icoon: "💻", titel: "ICT-basisvaardigheden", sub: "Hardware en sensoren bedienen, iPads/laptops, opslag en softwarefuncties verkennen." },
-                { icoon: "🌐", titel: "Mediawijsheid", sub: "Online veiligheid, privacy, samenwerken, omgangsvormen en media-creatie (bijv. podcast/video)." },
-                { icoon: "🔍", titel: "Informatievaardigheden", sub: "Gericht zoeken, informatie selecteren, presenteren en de betrouwbaarheid van bronnen beoordelen." }
-            ],
+            domeinen: [],
             opdrachtLabel: "Specifieke lesopdracht of kerndoel (optioneel):",
-            opdrachtPlaceholder: "Bijv. Een danswedstrijd geprogrammeerd of een stop-motion journaal over het thema 'Natuur' gemaakt"
+            opdrachtPlaceholder: ""
         },
         fotos: {
             actief: true,
-            titel: "📸 4. Foto's & Resultaten delen (Optioneel)",
+            titel: "📸 3. Foto's & Resultaten delen (Optioneel)",
             toelichting: "Deel foto's van leerlingen aan het werk, van het bouwwerk of het eindresultaat.",
             avg: "* Let op AVG: gezichten van leerlingen uitsluitend delen conform toestemming binnen jullie school."
         },
@@ -897,7 +845,9 @@ function applyFeedbackConfig(cfg) {
         secFotos.style.display = (!fotosActief && !odActief && !quoteActief) ? 'none' : 'block';
 
         if (s.fotos) {
-            if (s.fotos.titel && document.getElementById('secFotosTitel')) document.getElementById('secFotosTitel').innerText = s.fotos.titel;
+            if (s.fotos.titel && document.getElementById('secFotosTitel')) {
+                document.getElementById('secFotosTitel').innerText = s.fotos.titel.replace(/^📸\s*4\./, '📸 3.');
+            }
             if (s.fotos.toelichting && document.getElementById('secFotosDesc')) document.getElementById('secFotosDesc').innerHTML = `${s.fotos.toelichting}<br><span id="secFotosAvg" style="font-size: 11.5px; color: var(--slate-500); font-style: italic;">${s.fotos.avg || ''}</span>`;
             const dropzone = document.querySelector('.foto-upload-dropzone');
             if (dropzone) dropzone.style.display = fotosActief ? 'block' : 'none';

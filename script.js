@@ -4644,7 +4644,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261207A');
+            const resp = await fetch('admin-panel.html?v=20261214B');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
