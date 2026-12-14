@@ -895,11 +895,36 @@ Met vriendelijke groet,
 {beheerder}
 Verwonderlab Wonderwijs
 Afzender: verwonderlab@wonderwijs.nl`
+    },
+    feedback: {
+        onderwerp: "Hoe is {kist} bevallen? Deel je ervaring en foto's met het Verwonderlab!",
+        tekst: `Beste {naam},
+
+Wat ontzettend leuk dat je onlangs {kist} hebt gebruikt in de klas tijdens {periode}!
+
+Om het Verwonderlab en ons aanbod binnen Stichting Wonderwijs continu te verbeteren en inspiratie te verzamelen voor collega-leerkrachten, zijn we erg benieuwd naar jouw ervaringen.
+
+Zou je via onderstaande link ons korte feedbackformulier willen invullen?
+{feedback_link}
+
+In het formulier kun je onder andere delen:
+• Hoe het materiaal is bevallen en hoe enthousiast de leerlingen waren
+• Eventuele tips voor collega's of leuke foto's/quotes uit de les (optioneel)
+
+Het invullen duurt slechts 2 minuten en je helpt het Verwonderlab en je collega's er enorm mee!
+
+Alvast hartelijk dank voor je inzet en enthousiasme!
+
+Met vriendelijke groet,
+
+Het Verwonderlab Team
+Stichting Wonderwijs`
     }
 };
 
 let emailTemplates = safeGetLocal('ww_email_templates_v1', defaultEmailTemplates);
 if (!emailTemplates.goedkeuring) emailTemplates.goedkeuring = defaultEmailTemplates.goedkeuring;
+if (!emailTemplates.feedback) emailTemplates.feedback = defaultEmailTemplates.feedback;
 
 // Saniteer verwijderde materialen: UITSLUITEND echte IDs bewaren (nooit titels/namen)
 let rawVerwijderdeMaterialen = safeGetLocal('ww_verwijderde_materialen_v1', []);
@@ -3638,6 +3663,7 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
                 if (cloudTpl) {
                     emailTemplates = { ...defaultEmailTemplates, ...cloudTpl };
                     if (!emailTemplates.goedkeuring) emailTemplates.goedkeuring = defaultEmailTemplates.goedkeuring;
+                    if (!emailTemplates.feedback) emailTemplates.feedback = defaultEmailTemplates.feedback;
                     localStorage.setItem('ww_email_templates_v1', JSON.stringify(emailTemplates));
                     if (typeof window.laadEmailTemplatesInAdmin === "function") {
                         window.laadEmailTemplatesInAdmin();
@@ -4644,7 +4670,7 @@ window.checkAdminPassword = async function() {
     // Laad beheerderspaneel-HTML pas dynamisch nadat admin-rechten zijn bevestigd
     if (!beheerdersView && mountEl) {
         try {
-            const resp = await fetch('admin-panel.html?v=20261214C');
+            const resp = await fetch('admin-panel.html?v=20261214D');
             if (!resp.ok) throw new Error('Kan beheerderspaneel niet laden.');
             mountEl.innerHTML = await resp.text();
             beheerdersView = document.getElementById("beheerdersView");
@@ -9369,33 +9395,56 @@ window.resetFeedbackConfig = async function() {
 };
 
 // ==========================================
-// E-MAILTEMPLATE BEHEER VOOR GOEDKEURINGEN
+// E-MAILTEMPLATE BEHEER VOOR GOEDKEURINGEN & FEEDBACK
 // ==========================================
+window.actieveEmailTemplateKey = 'goedkeuring';
+
 window.getEmailTemplates = function() {
     return emailTemplates || defaultEmailTemplates;
 };
 
+window.kiesEmailTemplateTab = function(key) {
+    window.actieveEmailTemplateKey = (key === 'feedback') ? 'feedback' : 'goedkeuring';
+    window.laadEmailTemplatesInAdmin();
+};
+
 window.laadEmailTemplatesInAdmin = function() {
     const tpls = window.getEmailTemplates();
-    const gk = tpls.goedkeuring || defaultEmailTemplates.goedkeuring;
+    const key = window.actieveEmailTemplateKey === 'feedback' ? 'feedback' : 'goedkeuring';
+    const actieveTpl = tpls[key] || defaultEmailTemplates[key];
+
+    const btnGk = document.getElementById('btnSwitchTplGoedkeuring');
+    const btnFb = document.getElementById('btnSwitchTplFeedback');
+    const titleEl = document.getElementById('emailTplHeaderTitle');
+    const btnVarFb = document.getElementById('btnVarFeedbackLink');
+
+    if (btnGk) btnGk.className = key === 'goedkeuring' ? 'pill-btn primary' : 'pill-btn secondary';
+    if (btnFb) btnFb.className = key === 'feedback' ? 'pill-btn primary' : 'pill-btn secondary';
+    if (titleEl) {
+        titleEl.innerHTML = key === 'feedback'
+            ? '<span>⭐</span> E-mailtemplate Feedbackformulier'
+            : '<span>✉️</span> E-mailtemplate Goedkeuring';
+    }
+    if (btnVarFb) btnVarFb.style.display = key === 'feedback' ? 'inline-flex' : 'none';
 
     const onderwerpInput = document.getElementById('emailTplOnderwerp');
     const tekstTextarea = document.getElementById('emailTplTekst');
 
-    if (onderwerpInput) onderwerpInput.value = gk.onderwerp || defaultEmailTemplates.goedkeuring.onderwerp;
-    if (tekstTextarea) tekstTextarea.value = gk.tekst || defaultEmailTemplates.goedkeuring.tekst;
+    if (onderwerpInput) onderwerpInput.value = actieveTpl.onderwerp || defaultEmailTemplates[key].onderwerp;
+    if (tekstTextarea) tekstTextarea.value = actieveTpl.tekst || defaultEmailTemplates[key].tekst;
 
     window.updateEmailPreview();
 };
 
 window.updateEmailPreview = function() {
+    const key = window.actieveEmailTemplateKey === 'feedback' ? 'feedback' : 'goedkeuring';
     const onderwerpInput = document.getElementById('emailTplOnderwerp');
     const tekstTextarea = document.getElementById('emailTplTekst');
     const previewOnderwerp = document.getElementById('emailPreviewOnderwerp');
     const previewTekst = document.getElementById('emailPreviewTekst');
 
-    const rawOnderwerp = (onderwerpInput && onderwerpInput.value) ? onderwerpInput.value : (emailTemplates.goedkeuring?.onderwerp || defaultEmailTemplates.goedkeuring.onderwerp);
-    const rawTekst = (tekstTextarea && tekstTextarea.value) ? tekstTextarea.value : (emailTemplates.goedkeuring?.tekst || defaultEmailTemplates.goedkeuring.tekst);
+    const rawOnderwerp = (onderwerpInput && onderwerpInput.value) ? onderwerpInput.value : (emailTemplates[key]?.onderwerp || defaultEmailTemplates[key].onderwerp);
+    const rawTekst = (tekstTextarea && tekstTextarea.value) ? tekstTextarea.value : (emailTemplates[key]?.tekst || defaultEmailTemplates[key].tekst);
 
     const beheerderNaam = localStorage.getItem('ww_huidige_leerkracht') || "Beheerder Verwonderlab";
 
@@ -9409,6 +9458,7 @@ window.updateEmailPreview = function() {
             .replace(/\{school\}/g, "De Wegwijzer")
             .replace(/\{locatie\}/g, "De Wegwijzer")
             .replace(/\{beheerder\}/g, beheerderNaam)
+            .replace(/\{feedback_link\}/g, "https://verwonderlabportaal.vercel.app/feedback?resId=12345")
             .replace(/\{portal_link\}/g, "https://verwonderlabportaal.vercel.app/")
             .replace(/\{datum\}/g, new Date().toLocaleDateString('nl-NL'));
     };
@@ -9449,7 +9499,8 @@ window.saveEmailTemplate = async function() {
         return;
     }
 
-    emailTemplates.goedkeuring = {
+    const key = window.actieveEmailTemplateKey === 'feedback' ? 'feedback' : 'goedkeuring';
+    emailTemplates[key] = {
         onderwerp: onderwerp,
         tekst: tekst,
         gewijzigdOp: new Date().toISOString()
@@ -9467,12 +9518,15 @@ window.saveEmailTemplate = async function() {
         if (saveIcon) saveIcon.innerText = "💾";
     }, 2000);
 
-    alert("✅ E-mailtemplate voor goedkeuringen is succesvol opgeslagen!\\n\\nWanneer je een reservering goedkeurt, wordt voortaan deze aangepaste tekst en onderwerp klaargezet in Microsoft Outlook.");
+    const label = key === 'feedback' ? 'het feedbackformulier' : 'goedkeuringen';
+    alert(`✅ E-mailtemplate voor ${label} is succesvol opgeslagen!\n\nVoortaan wordt deze aangepaste tekst en onderwerp klaargezet in Microsoft Outlook.`);
 };
 
 window.resetEmailTemplate = async function() {
-    if (confirm("Weet je zeker dat je de e-mailtemplate voor goedkeuringen wilt resetten naar de standaard Wonderwijs tekst?")) {
-        emailTemplates.goedkeuring = JSON.parse(JSON.stringify(defaultEmailTemplates.goedkeuring));
+    const key = window.actieveEmailTemplateKey === 'feedback' ? 'feedback' : 'goedkeuring';
+    const label = key === 'feedback' ? 'het feedbackformulier' : 'goedkeuringen';
+    if (confirm(`Weet je zeker dat je de e-mailtemplate voor ${label} wilt resetten naar de standaard Wonderwijs tekst?`)) {
+        emailTemplates[key] = JSON.parse(JSON.stringify(defaultEmailTemplates[key]));
         slaDataOp();
         if (typeof window.saveEmailTemplatesToCloud === "function") {
             await window.saveEmailTemplatesToCloud(emailTemplates);
@@ -9483,11 +9537,12 @@ window.resetEmailTemplate = async function() {
 };
 
 window.testGoedkeuringsMail = function() {
+    const key = window.actieveEmailTemplateKey === 'feedback' ? 'feedback' : 'goedkeuring';
     const onderwerpInput = document.getElementById('emailTplOnderwerp');
     const tekstTextarea = document.getElementById('emailTplTekst');
 
-    const rawOnderwerp = (onderwerpInput && onderwerpInput.value) ? onderwerpInput.value : (emailTemplates.goedkeuring?.onderwerp || defaultEmailTemplates.goedkeuring.onderwerp);
-    const rawTekst = (tekstTextarea && tekstTextarea.value) ? tekstTextarea.value : (emailTemplates.goedkeuring?.tekst || defaultEmailTemplates.goedkeuring.tekst);
+    const rawOnderwerp = (onderwerpInput && onderwerpInput.value) ? onderwerpInput.value : (emailTemplates[key]?.onderwerp || defaultEmailTemplates[key].onderwerp);
+    const rawTekst = (tekstTextarea && tekstTextarea.value) ? tekstTextarea.value : (emailTemplates[key]?.tekst || defaultEmailTemplates[key].tekst);
     const beheerderNaam = localStorage.getItem('ww_huidige_leerkracht') || "Beheerder Verwonderlab";
 
     const sampleVervang = (txt) => {
@@ -9500,6 +9555,7 @@ window.testGoedkeuringsMail = function() {
             .replace(/\{school\}/g, "De Wegwijzer")
             .replace(/\{locatie\}/g, "De Wegwijzer")
             .replace(/\{beheerder\}/g, beheerderNaam)
+            .replace(/\{feedback_link\}/g, "https://verwonderlabportaal.vercel.app/feedback?resId=12345")
             .replace(/\{portal_link\}/g, "https://verwonderlabportaal.vercel.app/")
             .replace(/\{datum\}/g, new Date().toLocaleDateString('nl-NL'));
     };

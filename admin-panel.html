@@ -469,13 +469,13 @@
             <!-- TAB: E-MAILTEMPLATE BEHEER (GOEDKEURINGSMAIL) -->
             <div id="tab-emailtemplate" class="admin-tab-content" style="display: none;">
                 <section class="admin-section">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; margin-bottom: 25px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; margin-bottom: 18px;">
                         <div>
-                            <h2 style="margin: 0 0 6px 0; display: flex; align-items: center; gap: 10px;">
+                            <h2 id="emailTplHeaderTitle" style="margin: 0 0 6px 0; display: flex; align-items: center; gap: 10px;">
                                 <span>✉️</span> E-mailtemplate Goedkeuring
                             </h2>
-                            <p style="margin: 0; font-size: 13.5px; color: #64748b; max-width: 680px; line-height: 1.5;">
-                                Pas hier het onderwerp en de inhoud aan van het e-mailbericht dat automatisch geopend wordt in Microsoft Outlook wanneer je als beheerder een reserveringsaanvraag goedkeurt.
+                            <p id="emailTplHeaderDesc" style="margin: 0; font-size: 13.5px; color: #64748b; max-width: 680px; line-height: 1.5;">
+                                Pas hier het onderwerp en de inhoud aan van de e-mails die automatisch geopend worden in Microsoft Outlook.
                             </p>
                         </div>
                         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -489,6 +489,15 @@
                                 <span id="saveEmailTplIcon">💾</span> Wijzigingen Opslaan
                             </button>
                         </div>
+                    </div>
+
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; background: #f8fafc; padding: 8px; border-radius: 12px; border: 1px solid #e2e8f0; width: fit-content;">
+                        <button type="button" id="btnSwitchTplGoedkeuring" class="pill-btn primary" onclick="window.kiesEmailTemplateTab('goedkeuring')" style="padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: 8px;">
+                            ✅ Goedkeuringsmail
+                        </button>
+                        <button type="button" id="btnSwitchTplFeedback" class="pill-btn secondary" onclick="window.kiesEmailTemplateTab('feedback')" style="padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: 8px;">
+                            ⭐ Feedbackformulier mail
+                        </button>
                     </div>
 
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; align-items: start;">
@@ -532,6 +541,9 @@
                                             </button>
                                             <button type="button" class="pill-btn secondary" style="font-size: 12px; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-weight: 700; background: #f1f5f9;" onclick="window.insertVariableInEmail('{portal_link}')" title="Link naar het online portaal">
                                                 +{portal_link}
+                                            </button>
+                                            <button type="button" id="btnVarFeedbackLink" class="pill-btn secondary" style="display: none; font-size: 12px; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-weight: 700; background: #fef3c7; border-color: #fde68a; color: #92400e;" onclick="window.insertVariableInEmail('{feedback_link}')" title="Unieke link naar het feedbackformulier">
+                                                +{feedback_link}
                                             </button>
                                         </div>
                                     </div>
