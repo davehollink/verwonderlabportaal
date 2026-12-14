@@ -5597,7 +5597,8 @@ window.renderBeheerdersTabellen = function() {
                             feedbackBtnHTML = `<button type="button" class="btn-feedback-action" onclick="window.stuurFeedbackFormulier(${r.id})" title="Stuur feedbackformulier direct via Outlook naar ${r.aanvragerEmail || 'de leerkracht'}"><span>✉️</span> Stuur feedbackformulier</button>`;
                         }
 
-                        if (r.feedbackOntvangen) {
+                        const heeftFeedback = Boolean(r.feedbackOntvangen) || (Array.isArray(feedbackLijst) && feedbackLijst.some(f => f && String(f.resId) === String(r.id)));
+                        if (heeftFeedback) {
                             feedbackBtnHTML += `<button type="button" class="btn-view-feedback" onclick="window.bekijkIngevuldeFeedback(${r.id})" title="Bekijk de ingevulde evaluatie en foto's">⭐ Bekijk feedback</button>`;
                         }
 
