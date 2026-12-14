@@ -8263,33 +8263,28 @@ window.stuurFeedbackFormulier = function(resId) {
     // Genereer de unieke URL naar het feedbackformulier
     const currentUrl = new URL(window.location.href);
     const basePath = currentUrl.pathname.substring(0, currentUrl.pathname.lastIndexOf('/') + 1);
-    const feedbackUrl = `${currentUrl.origin}${basePath}feedback.html?resId=${encodeURIComponent(r.id)}&kist=${encodeURIComponent(kistNaam)}&periode=${encodeURIComponent(periodeNaam)}&docent=${encodeURIComponent(docentNaam)}&email=${encodeURIComponent(email)}&school=${encodeURIComponent(schoolNaam)}`;
+    const feedbackUrl = `${currentUrl.origin}${basePath}feedback?resId=${encodeURIComponent(r.id)}&kist=${encodeURIComponent(kistNaam)}&periode=${encodeURIComponent(periodeNaam)}&docent=${encodeURIComponent(docentNaam)}&email=${encodeURIComponent(email)}&school=${encodeURIComponent(schoolNaam)}`;
 
-    const subject = `Hoe is ${kistNaam} bevallen? Deel je ervaring en foto's met het Verwonderlab!`;
+    const tpls = typeof window.getEmailTemplates === 'function' ? window.getEmailTemplates() : defaultEmailTemplates;
+    const fbTpl = (tpls && tpls.feedback) ? tpls.feedback : defaultEmailTemplates.feedback;
+    const beheerderNaam = localStorage.getItem('ww_huidige_leerkracht') || "Het Verwonderlab Team";
+    const portalLink = `${currentUrl.origin}/`;
 
-    const body = `Beste ${docentNaam},
+    const vulVeldenIn = (txt) => (txt || "")
+        .replace(/\{naam\}/g, docentNaam)
+        .replace(/\{docent\}/g, docentNaam)
+        .replace(/\{kist\}/g, kistNaam)
+        .replace(/\{materiaal\}/g, kistNaam)
+        .replace(/\{periode\}/g, periodeNaam)
+        .replace(/\{school\}/g, schoolNaam)
+        .replace(/\{locatie\}/g, schoolNaam)
+        .replace(/\{beheerder\}/g, beheerderNaam)
+        .replace(/\{feedback_link\}/g, feedbackUrl)
+        .replace(/\{portal_link\}/g, portalLink)
+        .replace(/\{datum\}/g, new Date().toLocaleDateString('nl-NL'));
 
-Wat ontzettend leuk dat je onlangs ${kistNaam} hebt gebruikt in de klas tijdens ${periodeNaam}!
-
-Om het Verwonderlab en ons aanbod binnen Stichting Wonderwijs continu te verbeteren en inspiratie te verzamelen voor collega-leerkrachten, zijn we erg benieuwd naar jouw ervaringen. 
-
-Zou je via onderstaande link ons korte feedbackformulier willen invullen?
-${feedbackUrl}
-
-In het formulier kun je onder andere delen:
-• Hoe het materiaal is bevallen en hoe enthousiast de leerlingen waren
-• Aan welke kerndoelen van Digitale Geletterdheid (DG) er is gewerkt
-• Eventuele leuke foto's of quotes uit de les (optioneel)
-
-Het invullen duurt slechts 2 minuten en je helpt het Verwonderlab en je collega's er enorm mee!
-
-Alvast hartelijk dank voor je inzet en enthousiasme!
-
-Met vriendelijke groet,
-
-Het Verwonderlab Team
-Stichting Wonderwijs
-verwonderlab@wonderwijs.nl`;
+    const subject = vulVeldenIn(fbTpl.onderwerp || defaultEmailTemplates.feedback.onderwerp);
+    const body = vulVeldenIn(fbTpl.tekst || defaultEmailTemplates.feedback.tekst);
 
     // 1. Open direct in Outlook (Microsoft 365)
     window.openInOutlook(email, subject, body);
