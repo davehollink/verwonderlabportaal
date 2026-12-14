@@ -3507,8 +3507,59 @@ const getCheck = (id, def = true) => { const el = document.getElementById(id); r
                 });
                 if (isAdminVoorRes) window._bezettingBackfilled = true;
 
-                const cloudMap = new Map();
+                const reserveringScore = (cr) => {
+                    let score = 0;
+                    if (cr.kistId) score += 5;
+                    if (Array.isArray(leskisten) && leskisten.some(k => k && k.naam === cr.kist)) score += 10;
+                    if (cr.aangevraagdOp) score += 5;
+                    if (cr.status === 'Geaccepteerd') score += 3;
+                    ['klaar', 'opgehaald', 'ingeleverd', 'compleet', 'schade', 'nietOpgehaald'].forEach(f => {
+                        if (cr[f]) score += 2;
+                    });
+                    if (cr.toelichting || cr.opmerking) score += 1;
+                    return score;
+                };
+
+                const dedupByLogicalKey = new Map();
+                const duplicateDocIds = [];
                 cloudRes.forEach(cr => {
+                    const persoon = (cr.aanvragerEmail || cr.leerkracht || '').trim().toLowerCase();
+                    const perObj = typeof window.vindPeriode === 'function' ? window.vindPeriode(cr) : null;
+                    const perId = perObj && perObj.id ? String(perObj.id) : String(cr.periodeId || cr.periode || '');
+                    const kistNorm = typeof window.normaliseerMateriaalVergelijk === 'function'
+                        ? window.normaliseerMateriaalVergelijk(cr.kist)
+                        : (cr.kist || '').toLowerCase().trim();
+                    const logicalKey = `${persoon}###${perId}###${kistNorm}`;
+
+                    if (!persoon || !kistNorm) {
+                        const fallbackKey = cr.id ? cr.id.toString() : cr._docId;
+                        dedupByLogicalKey.set(fallbackKey, cr);
+                        return;
+                    }
+
+                    if (!dedupByLogicalKey.has(logicalKey)) {
+                        dedupByLogicalKey.set(logicalKey, cr);
+                    } else {
+                        const bestaand = dedupByLogicalKey.get(logicalKey);
+                        if (reserveringScore(cr) > reserveringScore(bestaand)) {
+                            if (bestaand._docId) duplicateDocIds.push({ docId: bestaand._docId, id: bestaand.id });
+                            dedupByLogicalKey.set(logicalKey, cr);
+                        } else {
+                            if (cr._docId) duplicateDocIds.push({ docId: cr._docId, id: cr.id });
+                        }
+                    }
+                });
+
+                if (isAdminVoorRes && duplicateDocIds.length > 0) {
+                    duplicateDocIds.forEach(dup => {
+                        if (dup.docId) deleteDoc(doc(db, "reserveringen", dup.docId)).catch(() => {});
+                        const dupIdStr = dup.id != null ? String(dup.id) : dup.docId;
+                        if (dupIdStr) deleteDoc(doc(db, "bezetting", dupIdStr)).catch(() => {});
+                    });
+                }
+
+                const cloudMap = new Map();
+                dedupByLogicalKey.forEach(cr => {
                     const key = cr.id ? cr.id.toString() : cr._docId;
                     cloudMap.set(key, cr);
                 });
