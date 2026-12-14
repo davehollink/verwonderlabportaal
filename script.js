@@ -9310,7 +9310,7 @@ window.saveFeedbackConfig = async function() {
     });
 
     feedbackConfig.secties.dgDoelen = {
-        actief: getCheck('cfgSecDgActief', true),
+        actief: false,
         titel: getVal('cfgSecDgTitel', '🎯 3. Doelen Digitale Geletterdheid (DG)'),
         toelichting: getVal('cfgSecDgToelichting', 'Aan welke domeinen en vaardigheden uit de leerlijn Digitale Geletterdheid is tijdens dit project gewerkt?'),
         domeinen: updatedDomeinen.length > 0 ? updatedDomeinen : defaultFeedbackConfig.secties.dgDoelen.domeinen,
@@ -9320,7 +9320,7 @@ window.saveFeedbackConfig = async function() {
 
     feedbackConfig.secties.fotos = {
         actief: getCheck('cfgSecFotosActief', true),
-        titel: getVal('cfgSecFotosTitel', '📸 4. Foto\'s & Resultaten delen (Optioneel)'),
+        titel: getVal('cfgSecFotosTitel', '📸 3. Foto\'s & Resultaten delen (Optioneel)'),
         toelichting: getVal('cfgSecFotosToelichting', 'Deel foto\'s van leerlingen aan het werk, van het bouwwerk of het eindresultaat.'),
         avg: getVal('cfgSecFotosAvg', defaultFeedbackConfig.secties.fotos.avg)
     };
